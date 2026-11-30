@@ -1,0 +1,152 @@
+import { usePage } from '@inertiajs/react';
+import Barcode from 'react-barcode';
+import StatusBadge from './StatusBadge';
+
+export default function BuktiPeminjamanPrint({ peminjaman }) {
+    const { app_settings } = usePage().props;
+    if (!peminjaman) return null;
+
+    const nomorTransaksi = `PMJ-${String(peminjaman.id_peminjaman).padStart(4, '0')}`;
+    const formatRupiah = (val) =>
+        new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
+
+    return (
+        <div className="bg-white border border-slate-300 rounded-xl p-6 sm:p-8 max-w-2xl mx-auto shadow-xs print:shadow-none print:border-0 print:p-0">
+            {/* Kop Surat Laboratorium */}
+            <div className="border-b-2 border-slate-800 pb-4 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-center gap-3">
+                    {app_settings?.logo_url && (
+                        <img src={app_settings.logo_url} alt="Logo" className="w-12 h-12 object-contain shrink-0" />
+                    )}
+                    <div>
+                        <p className="text-[11px] font-bold uppercase tracking-widest text-[#176B45]">
+                            {app_settings?.nama_instansi || 'SMK PGRI 2 PONOROGO'}
+                        </p>
+                        <h2 className="text-lg font-bold text-slate-900 mt-0.5">
+                            BUKTI PEMINJAMAN ALAT — {app_settings?.nama_aplikasi || 'SIM-LAB RPL'}
+                        </h2>
+                        <p className="text-[11px] text-slate-500">
+                            {app_settings?.alamat_instansi || 'Laboratorium Rekayasa Perangkat Lunak (RPL)'}
+                            {app_settings?.telp_instansi ? ` • Telp: ${app_settings.telp_instansi}` : ''}
+                        </p>
+                    </div>
+                </div>
+                <div className="text-left sm:text-right shrink-0">
+                    <p className="text-[11px] text-slate-500 uppercase">No. Transaksi</p>
+                    <p className="text-base font-mono font-bold text-slate-900">#{nomorTransaksi}</p>
+                </div>
+            </div>
+
+            {/* Detail Peminjam & Alat */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6 text-sm">
+                <div className="space-y-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1">
+                        Data Peminjam
+                    </h3>
+                    <div className="grid grid-cols-3 gap-1 text-xs">
+                        <span className="text-slate-500">Nama</span>
+                        <span className="col-span-2 font-semibold text-slate-900">{peminjaman.user?.nama_lengkap}</span>
+                        <span className="text-slate-500">NIS / Kelas</span>
+                        <span className="col-span-2 text-slate-700">
+                            {peminjaman.user?.nis_nip || '-'} / {peminjaman.user?.kelas || '-'}
+                        </span>
+                        <span className="text-slate-500">No. Telp</span>
+                        <span className="col-span-2 text-slate-700">{peminjaman.user?.no_telp || '-'}</span>
+                        <span className="text-slate-500">Alamat</span>
+                        <span className="col-span-2 text-slate-700">{peminjaman.user?.alamat || '-'}</span>
+                    </div>
+                </div>
+
+                <div className="space-y-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1">
+                        Detail Peminjaman
+                    </h3>
+                    <div className="grid grid-cols-3 gap-1 text-xs">
+                        <span className="text-slate-500">Tgl Pinjam</span>
+                        <span className="col-span-2 font-medium text-slate-900">{peminjaman.tgl_pinjam}</span>
+                        <span className="text-slate-500">Rencana Kembali</span>
+                        <span className="col-span-2 font-medium text-slate-900">{peminjaman.tgl_kembali_rencana}</span>
+                        <span className="text-slate-500">Status</span>
+                        <span className="col-span-2">
+                            <StatusBadge value={peminjaman.status} />
+                        </span>
+                        <span className="text-slate-500">Petugas</span>
+                        <span className="col-span-2 text-slate-700">{peminjaman.petugas?.nama_lengkap || '-'}</span>
+                    </div>
+                </div>
+            </div>
+
+            {/* Tabel Alat */}
+            <div className="border border-slate-200 rounded-lg overflow-hidden mb-6">
+                <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 text-slate-700 uppercase">
+                        <tr>
+                            <th className="px-4 py-2.5">Kode Alat</th>
+                            <th className="px-4 py-2.5">Nama Alat</th>
+                            <th className="px-4 py-2.5">Kategori</th>
+                            <th className="px-4 py-2.5 text-center">Jumlah</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr className="border-t border-slate-200">
+                            <td className="px-4 py-3 font-mono font-semibold text-slate-800">
+                                {peminjaman.alat?.kode_alat}
+                            </td>
+                            <td className="px-4 py-3 font-medium text-slate-900">
+                                {peminjaman.alat?.nama_alat}
+                            </td>
+                            <td className="px-4 py-3 text-slate-600">
+                                {peminjaman.alat?.kategori?.nama_kategori || '-'}
+                            </td>
+                            <td className="px-4 py-3 text-center font-bold text-slate-900">
+                                {peminjaman.jumlah} unit
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            {peminjaman.pengembalian && (
+                <div className="mb-6 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap justify-between gap-2">
+                    <span>
+                        Dikembalikan: <strong>{peminjaman.pengembalian.tgl_kembali}</strong> ({peminjaman.pengembalian.kondisi_kembali})
+                    </span>
+                    <span>
+                        Terlambat: <strong>{peminjaman.pengembalian.hari_terlambat} hari</strong> • Denda:{' '}
+                        <strong>{formatRupiah(peminjaman.pengembalian.denda)}</strong>
+                    </span>
+                </div>
+            )}
+
+            {/* Barcode Transaksi / Alat */}
+            <div className="flex flex-col items-center justify-center py-3 border-y border-dashed border-slate-300 mb-6">
+                <Barcode
+                    value={peminjaman.alat?.barcode || peminjaman.alat?.kode_alat || nomorTransaksi}
+                    format="CODE128"
+                    width={1.6}
+                    height={42}
+                    fontSize={11}
+                />
+                <p className="text-[10px] text-slate-500 mt-1">
+                    Ref. Transaksi #{nomorTransaksi} • Tunjukkan bukti ini kepada petugas lab saat pengambilan/pengembalian.
+                </p>
+            </div>
+
+            {/* Tanda Tangan */}
+            <div className="grid grid-cols-2 gap-8 text-center text-xs pt-2">
+                <div>
+                    <p className="text-slate-600 mb-14">Peminjam,</p>
+                    <p className="font-semibold text-slate-900 border-t border-slate-400 inline-block px-6 pt-1">
+                        {peminjaman.user?.nama_lengkap}
+                    </p>
+                </div>
+                <div>
+                    <p className="text-slate-600 mb-14">Petugas Laboratorium,</p>
+                    <p className="font-semibold text-slate-900 border-t border-slate-400 inline-block px-6 pt-1">
+                        {peminjaman.petugas?.nama_lengkap || '( ............................ )'}
+                    </p>
+                </div>
+            </div>
+        </div>
+    );
+}
