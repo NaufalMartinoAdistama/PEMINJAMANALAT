@@ -6,6 +6,7 @@ import BarcodeScannerInput from '../../Components/BarcodeScannerInput';
 import BuktiPeminjamanPrint from '../../Components/BuktiPeminjamanPrint';
 import Modal from '../../Components/Modal';
 import RfidTapBox from '../../Components/RfidTapBox';
+import { parseBarcodeUnit } from '../../utils/barcodeUnit';
 
 export default function PeminjamanManual({ peminjamList, alatList, lastPeminjaman }) {
     const today = new Date().toISOString().slice(0, 10);
@@ -48,31 +49,40 @@ export default function PeminjamanManual({ peminjamList, alatList, lastPeminjama
         }
     };
 
-    const addAlatToCart = (alat) => {
+    const addAlatToCart = (alat, unitNo = null) => {
         if (!alat) return;
         setScanMsg('');
         setCart((prev) => {
             const exists = prev.find((i) => Number(i.id_alat) === Number(alat.id_alat));
             if (exists) {
                 if (exists.jumlah < alat.stok_tersedia) {
+                    const nextUnits = unitNo && !(exists.units || []).includes(unitNo)
+                        ? [...(exists.units || []), unitNo]
+                        : (exists.units || []);
                     return prev.map((i) =>
-                        Number(i.id_alat) === Number(alat.id_alat) ? { ...i, jumlah: i.jumlah + 1 } : i
+                        Number(i.id_alat) === Number(alat.id_alat)
+                            ? { ...i, jumlah: i.jumlah + 1, units: nextUnits }
+                            : i
                     );
                 }
                 return prev;
             }
-            return [...prev, { ...alat, jumlah: 1 }];
+            return [...prev, { ...alat, jumlah: 1, units: unitNo ? [unitNo] : [] }];
         });
     };
 
     const handleBarcodeScan = (code) => {
-        const norm = code.trim().toLowerCase();
+        const { baseCode, unitNo } = parseBarcodeUnit(code);
+        const norm = baseCode.toLowerCase();
         const found = alatList.find(
             (a) => (a.barcode || '').toLowerCase() === norm || (a.kode_alat || '').toLowerCase() === norm
         );
         if (found) {
-            addAlatToCart(found);
+            addAlatToCart(found, unitNo);
             setBarcodeScan('');
+            if (unitNo) {
+                setScanMsg(`Dipindai: ${found.nama_alat} (Unit #${unitNo})`);
+            }
         } else {
             setScanMsg(`Alat dengan barcode/kode "${code}" tidak ditemukan atau stok habis.`);
         }
@@ -82,6 +92,14 @@ export default function PeminjamanManual({ peminjamList, alatList, lastPeminjama
         e.preventDefault();
         if (!selectedUserId || cart.length === 0 || kuotaPenuh) return;
 
+        const unitNotes = cart
+            .filter((c) => (c.units || []).length > 0)
+            .map((c) => `${c.kode_alat} (${c.units.map((u) => `Unit #${u}`).join(', ')})`)
+            .join('; ');
+        const finalCatatan = unitNotes
+            ? (catatan ? `${catatan} | [${unitNotes}]` : `[${unitNotes}]`)
+            : catatan;
+
         setSubmitting(true);
         router.post(
             '/petugas/peminjaman-baru',
@@ -90,7 +108,7 @@ export default function PeminjamanManual({ peminjamList, alatList, lastPeminjama
                 items: cart.map((c) => ({ id_alat: c.id_alat, jumlah: c.jumlah })),
                 tgl_pinjam: tglPinjam,
                 tgl_kembali_rencana: tglKembali,
-                catatan,
+                catatan: finalCatatan,
             },
             {
                 onSuccess: () => {
@@ -251,7 +269,21 @@ export default function PeminjamanManual({ peminjamList, alatList, lastPeminjama
                                             <td className="px-4 py-2.5 font-mono font-semibold text-[#135336]">
                                                 {item.kode_alat}
                                             </td>
-                                            <td className="px-4 py-2.5 font-medium text-[#111814]">{item.nama_alat}</td>
+                                            <td className="px-4 py-2.5 font-medium text-[#111814]">
+                                                <span>{item.nama_alat}</span>
+                                                {(item.units || []).length > 0 && (
+                                                    <div className="flex flex-wrap gap-1 mt-1">
+                                                        {item.units.map((u) => (
+                                                            <span
+                                                                key={u}
+                                                                className="px-1.5 py-0.5 rounded bg-[#E8F3EC] text-[#135336] font-mono text-[10px] font-bold"
+                                                            >
+                                                                Unit #{u}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </td>
                                             <td className="px-4 py-2.5 text-center text-[#7D8781]">{item.stok_tersedia}</td>
                                             <td className="px-4 py-2.5 text-center">
                                                 <input

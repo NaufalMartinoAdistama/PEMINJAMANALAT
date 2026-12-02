@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\BackupController;
+use App\Http\Controllers\BuktiPdfController;
 use App\Http\Controllers\DuitkuController;
 use App\Http\Controllers\LaporanController;
 use App\Http\Controllers\PeminjamController;
@@ -68,6 +70,7 @@ Route::middleware(['auth', 'role:admin'])
 
         Route::get('/alat', [AdminController::class, 'alat'])->name('alat');
         Route::post('/alat', [AdminController::class, 'storeAlat'])->name('alat.store');
+        Route::post('/alat/label-pdf', [AdminController::class, 'exportLabelPdf'])->name('alat.label-pdf');
         Route::put('/alat/{id}', [AdminController::class, 'updateAlat'])->name('alat.update');
         Route::delete('/alat/{id}', [AdminController::class, 'destroyAlat'])->name('alat.destroy');
 
@@ -89,6 +92,11 @@ Route::middleware(['auth', 'role:admin'])
         Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan');
         Route::get('/laporan/export/pdf', [LaporanController::class, 'exportPdf'])->name('laporan.export.pdf');
         Route::get('/laporan/export/excel', [LaporanController::class, 'exportExcel'])->name('laporan.export.excel');
+
+        Route::get('/backup-restore', [BackupController::class, 'index'])->name('backup.index');
+        Route::get('/backup-restore/download', [BackupController::class, 'backup'])->name('backup.download');
+        Route::post('/backup-restore/upload', [BackupController::class, 'restore'])->name('backup.upload');
+        Route::post('/backup-restore/wipe', [BackupController::class, 'wipe'])->name('backup.wipe');
     });
 
 // ==================== ROLE: PETUGAS ====================
@@ -104,6 +112,7 @@ Route::middleware(['auth', 'role:petugas'])
         Route::post('/validasi/{id}/tolak', [PetugasController::class, 'tolak'])->name('validasi.tolak');
         Route::get('/pengembalian', [PetugasController::class, 'pengembalian'])->name('pengembalian');
         Route::post('/pengembalian/{id}/proses', [PetugasController::class, 'prosesPengembalian'])->name('pengembalian.proses');
+        Route::get('/riwayat', [PetugasController::class, 'riwayat'])->name('riwayat');
         Route::get('/alat', [PetugasController::class, 'alat'])->name('alat');
         Route::get('/cari-siswa-rfid/{rfid_uid}', [PetugasController::class, 'cariSiswaRfid'])->name('cari-siswa-rfid');
         Route::patch('/users/{id}/bind-rfid', [PetugasController::class, 'bindRfid'])->name('users.bind-rfid');
@@ -130,6 +139,12 @@ Route::middleware(['auth', 'role:peminjam'])
         Route::post('/denda/{id_pengembalian}/bayar-duitku', [DuitkuController::class, 'bayarPeminjam'])->name('denda.bayar');
         Route::post('/denda/{id_pengembalian}/cek-status', [DuitkuController::class, 'cekStatusAtauSimulasi'])->name('denda.cek');
     });
+
+// ==================== PDF BUKTI (AUTH) ====================
+Route::middleware('auth')->group(function () {
+    Route::get('/bukti/peminjaman/{id}/pdf', [BuktiPdfController::class, 'peminjaman'])->name('bukti.peminjaman.pdf');
+    Route::get('/bukti/pengembalian/{id}/pdf', [BuktiPdfController::class, 'pengembalian'])->name('bukti.pengembalian.pdf');
+});
 
 // ==================== WEBHOOK DUITKU (CSRF EXEMPT) ====================
 Route::post('/api/duitku/callback', [DuitkuController::class, 'callback'])->name('duitku.callback');

@@ -1,4 +1,5 @@
 import { usePage } from '@inertiajs/react';
+import { FileText } from 'lucide-react';
 import Barcode from 'react-barcode';
 import StatusBadge from './StatusBadge';
 
@@ -10,8 +11,38 @@ export default function BuktiPeminjamanPrint({ peminjaman }) {
     const formatRupiah = (val) =>
         new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
 
+    const formatMetodePembayaran = (code) => {
+        const map = {
+            TUNAI: 'Tunai',
+            TRANSFER: 'Transfer / QRIS Manual',
+            SP: 'QRIS (Duitku)',
+            DUITKU_SP: 'QRIS (Duitku)',
+            BC: 'BCA Virtual Account (Duitku)',
+            DUITKU_BC: 'BCA Virtual Account (Duitku)',
+            M2: 'Mandiri Virtual Account (Duitku)',
+            DUITKU_M2: 'Mandiri Virtual Account (Duitku)',
+            I1: 'BNI Virtual Account (Duitku)',
+            DUITKU_I1: 'BNI Virtual Account (Duitku)',
+            BR: 'BRI Virtual Account (Duitku)',
+            DUITKU_BR: 'BRI Virtual Account (Duitku)',
+            DUITKU_ONLINE: 'Pembayaran Online (Duitku)',
+            DUITKU_SANDBOX_SIM: 'Pembayaran Online (Duitku Sandbox)',
+        };
+        if (!code) return '-';
+        return map[code] || code;
+    };
+
     return (
         <div className="bg-white border border-slate-300 rounded-xl p-6 sm:p-8 max-w-2xl mx-auto shadow-xs print:shadow-none print:border-0 print:p-0">
+            <div className="flex justify-end mb-3 print:hidden">
+                <a
+                    href={`/bukti/peminjaman/${peminjaman.id_peminjaman}/pdf`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-2xs"
+                >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Download PDF</span>
+                </a>
+            </div>
             {/* Kop Surat Laboratorium */}
             <div className="border-b-2 border-slate-800 pb-4 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-center gap-3">
@@ -107,14 +138,40 @@ export default function BuktiPeminjamanPrint({ peminjaman }) {
             </div>
 
             {peminjaman.pengembalian && (
-                <div className="mb-6 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap justify-between gap-2">
-                    <span>
-                        Dikembalikan: <strong>{peminjaman.pengembalian.tgl_kembali}</strong> ({peminjaman.pengembalian.kondisi_kembali})
-                    </span>
-                    <span>
-                        Terlambat: <strong>{peminjaman.pengembalian.hari_terlambat} hari</strong> • Denda:{' '}
-                        <strong>{formatRupiah(peminjaman.pengembalian.denda)}</strong>
-                    </span>
+                <div className="mb-6 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                        <p>
+                            Dikembalikan: <strong>{peminjaman.pengembalian.tgl_kembali}</strong> ({peminjaman.pengembalian.kondisi_kembali})
+                        </p>
+                        <p>
+                            Terlambat: <strong>{peminjaman.pengembalian.hari_terlambat} hari</strong> • Denda:{' '}
+                            <strong>{formatRupiah(peminjaman.pengembalian.denda)}</strong>
+                        </p>
+                    </div>
+                    {Number(peminjaman.pengembalian.denda || 0) > 0 && (
+                        <div
+                            className={`px-3 py-1.5 rounded-lg border font-bold text-[11px] text-center ${
+                                peminjaman.pengembalian.status_pembayaran === 'lunas'
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                                    : peminjaman.pengembalian.status_pembayaran === 'menunggu_pembayaran'
+                                    ? 'border-amber-600 bg-amber-50 text-amber-700'
+                                    : 'border-rose-600 bg-rose-50 text-rose-700'
+                            }`}
+                        >
+                            {peminjaman.pengembalian.status_pembayaran === 'lunas' ? (
+                                <>
+                                    <p className="font-extrabold">PEMBAYARAN LUNAS</p>
+                                    <p className="text-[10px] font-semibold">
+                                        Metode: {formatMetodePembayaran(peminjaman.pengembalian.metode_pembayaran)}
+                                    </p>
+                                </>
+                            ) : peminjaman.pengembalian.status_pembayaran === 'menunggu_pembayaran' ? (
+                                'MENUNGGU PEMBAYARAN'
+                            ) : (
+                                'BELUM LUNAS'
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
 

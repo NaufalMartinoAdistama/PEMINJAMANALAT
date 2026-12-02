@@ -1,4 +1,5 @@
 import { usePage } from '@inertiajs/react';
+import { FileText } from 'lucide-react';
 import Barcode from 'react-barcode';
 import StatusBadge from './StatusBadge';
 
@@ -12,10 +13,40 @@ export default function BuktiPengembalianPrint({ peminjaman }) {
     const formatRupiah = (val) =>
         new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
 
+    const formatMetodePembayaran = (code) => {
+        const map = {
+            TUNAI: 'Tunai',
+            TRANSFER: 'Transfer / QRIS Manual',
+            SP: 'QRIS (Duitku)',
+            DUITKU_SP: 'QRIS (Duitku)',
+            BC: 'BCA Virtual Account (Duitku)',
+            DUITKU_BC: 'BCA Virtual Account (Duitku)',
+            M2: 'Mandiri Virtual Account (Duitku)',
+            DUITKU_M2: 'Mandiri Virtual Account (Duitku)',
+            I1: 'BNI Virtual Account (Duitku)',
+            DUITKU_I1: 'BNI Virtual Account (Duitku)',
+            BR: 'BRI Virtual Account (Duitku)',
+            DUITKU_BR: 'BRI Virtual Account (Duitku)',
+            DUITKU_ONLINE: 'Pembayaran Online (Duitku)',
+            DUITKU_SANDBOX_SIM: 'Pembayaran Online (Duitku Sandbox)',
+        };
+        if (!code) return '-';
+        return map[code] || code;
+    };
+
     const adaDenda = Number(peng.denda || 0) > 0;
 
     return (
         <div className="bg-white border border-slate-300 rounded-xl p-6 sm:p-8 max-w-2xl mx-auto shadow-xs print:shadow-none print:border-0 print:p-0">
+            <div className="flex justify-end mb-3 print:hidden">
+                <a
+                    href={`/bukti/pengembalian/${peminjaman.id_peminjaman}/pdf`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-2xs"
+                >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Download PDF</span>
+                </a>
+            </div>
             {/* Kop Surat */}
             <div className="border-b-2 border-slate-800 pb-4 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-center gap-3">
@@ -75,6 +106,14 @@ export default function BuktiPengembalianPrint({ peminjaman }) {
                         </span>
                         <span className="text-slate-500">Petugas</span>
                         <span className="col-span-2 text-slate-700">{peng.petugas?.nama_lengkap || '-'}</span>
+                        {adaDenda && peng.status_pembayaran === 'lunas' && (
+                            <>
+                                <span className="text-slate-500">Pembayaran</span>
+                                <span className="col-span-2 font-bold text-emerald-700">
+                                    PEMBAYARAN LUNAS ({formatMetodePembayaran(peng.metode_pembayaran)})
+                                </span>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
@@ -125,7 +164,7 @@ export default function BuktiPengembalianPrint({ peminjaman }) {
                     </p>
                 </div>
                 <div
-                    className={`px-4 py-2 rounded-lg border-2 font-bold text-xs uppercase tracking-wider text-center ${
+                    className={`px-4 py-2.5 rounded-lg border-2 font-bold text-xs uppercase tracking-wider text-center ${
                         !adaDenda
                             ? 'border-emerald-600 text-emerald-700 bg-emerald-50'
                             : peng.status_pembayaran === 'lunas'
@@ -135,13 +174,20 @@ export default function BuktiPengembalianPrint({ peminjaman }) {
                             : 'border-rose-600 text-rose-700 bg-rose-50'
                     }`}
                 >
-                    {!adaDenda
-                        ? 'TANPA DENDA'
-                        : peng.status_pembayaran === 'lunas'
-                        ? `LUNAS (${peng.metode_pembayaran || 'OK'})`
-                        : peng.status_pembayaran === 'menunggu_pembayaran'
-                        ? 'MENUNGGU PEMBAYARAN'
-                        : 'BELUM LUNAS'}
+                    {!adaDenda ? (
+                        'TANPA DENDA'
+                    ) : peng.status_pembayaran === 'lunas' ? (
+                        <div className="space-y-0.5">
+                            <p className="text-sm font-extrabold">PEMBAYARAN LUNAS</p>
+                            <p className="text-[11px] font-semibold normal-case tracking-normal">
+                                Metode: {formatMetodePembayaran(peng.metode_pembayaran)}
+                            </p>
+                        </div>
+                    ) : peng.status_pembayaran === 'menunggu_pembayaran' ? (
+                        'MENUNGGU PEMBAYARAN'
+                    ) : (
+                        'BELUM LUNAS'
+                    )}
                 </div>
             </div>
 

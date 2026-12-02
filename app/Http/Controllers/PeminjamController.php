@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Kategori;
 use App\Models\Peminjaman;
 use App\Models\Pengaturan;
+use App\Services\DuitkuService;
 use App\Support\DbErrorHelper;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -36,7 +37,7 @@ class PeminjamController extends Controller
             $query->where('alat.id_kategori', $request->kategori);
         }
 
-        $alatPaginated = $query->orderBy('v_inventaris_alat.nama_alat')->paginate(12)->withQueryString();
+        $alatPaginated = $query->orderBy('v_inventaris_alat.nama_alat')->paginate(10)->withQueryString();
         $alatPaginated->getCollection()->transform(function ($row) {
             $row->gambar_url = $row->gambar ? '/storage/' . ltrim($row->gambar, '/') : null;
             return $row;
@@ -104,24 +105,27 @@ class PeminjamController extends Controller
                 $validated['tgl_kembali_rencana'],
             ]);
 
-            $latest = Peminjaman::where('id_user', Auth::id())
-                ->orderByDesc('id_peminjaman')
-                ->first();
-
-            return back()
-                ->with('success', 'Pengajuan peminjaman berhasil dikirim dan menunggu persetujuan petugas.')
-                ->with('last_peminjaman_id', $latest?->id_peminjaman);
+            return back()->with('success', 'Pengajuan peminjaman berhasil dikirim dan menunggu persetujuan petugas.');
         } catch (QueryException $e) {
             return back()->with('error', DbErrorHelper::extractMessage($e));
         }
     }
 
-    public function riwayat(): Response
+    public function riwayat(Request $request): Response|RedirectResponse
     {
+        if ($request->query('payment') === 'return' || $request->filled('merchantOrderId')) {
+            $msg = (new DuitkuService())->syncFromReturn($request, Auth::id());
+            return redirect()->route('peminjam.riwayat')->with(
+                'success',
+                $msg ?: 'Anda telah kembali dari halaman pembayaran Duitku.'
+            );
+        }
+
         $riwayat = Peminjaman::with(['alat.kategori', 'pengembalian.petugas:id_user,nama_lengkap', 'pengembalian.pembayaranTerakhir', 'petugas:id_user,nama_lengkap'])
             ->where('id_user', Auth::id())
             ->orderByDesc('id_peminjaman')
-            ->get();
+            ->paginate(10)
+            ->withQueryString();
 
         $kuotaRow = DB::selectOne('SELECT fn_pinjam_aktif(?) AS aktif', [Auth::id()]);
 
@@ -143,6 +147,10 @@ class PeminjamController extends Controller
 
         if ($peminjaman->id_user !== Auth::id()) {
             abort(403, 'Anda tidak berhak mencetak bukti peminjaman milik pengguna lain.');
+        }
+
+        if (! in_array($peminjaman->status, ['disetujui', 'dikembalikan'], true)) {
+            abort(403, 'Bukti peminjaman hanya tersedia setelah pengajuan disetujui petugas.');
         }
 
         return Inertia::render('Peminjam/CetakBukti', [

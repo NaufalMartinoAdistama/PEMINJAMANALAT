@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
-import { CreditCard, KeyRound, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { CreditCard, Eye, EyeOff, KeyRound, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout';
 import Modal from '../../Components/Modal';
 import Pagination from '../../Components/Pagination';
@@ -16,6 +16,8 @@ export default function Users({ users, kelasList = [], filters }) {
     const [resetModal, setResetModal] = useState(false);
     const [editingUser, setEditingUser] = useState(null);
     const [targetResetUser, setTargetResetUser] = useState(null);
+    const [showPass, setShowPass] = useState(false);
+    const [showResetPass, setShowResetPass] = useState(false);
 
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
         nama_lengkap: '',
@@ -344,12 +346,22 @@ export default function Users({ users, kelasList = [], filters }) {
                     {!editingUser && (
                         <div>
                             <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
-                            <input
-                                type="password"
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                            />
+                            <div className="relative">
+                                <input
+                                    type={showPass ? 'text' : 'password'}
+                                    value={data.password}
+                                    onChange={(e) => setData('password', e.target.value)}
+                                    className="w-full pl-3 pr-10 py-2 rounded-lg border border-slate-300 text-sm"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPass((v) => !v)}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                                    tabIndex={-1}
+                                >
+                                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                            </div>
                             {errors.password && <p className="text-xs text-rose-600 mt-1">{errors.password}</p>}
                         </div>
                     )}
@@ -419,13 +431,23 @@ export default function Users({ users, kelasList = [], filters }) {
                 <form onSubmit={submitResetPassword} className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Password Baru</label>
-                        <input
-                            type="password"
-                            value={resetForm.data.password}
-                            onChange={(e) => resetForm.setData('password', e.target.value)}
-                            placeholder="Minimal 6 karakter"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                        />
+                        <div className="relative">
+                            <input
+                                type={showResetPass ? 'text' : 'password'}
+                                value={resetForm.data.password}
+                                onChange={(e) => resetForm.setData('password', e.target.value)}
+                                placeholder="Minimal 6 karakter"
+                                className="w-full pl-3 pr-10 py-2 rounded-lg border border-slate-300 text-sm"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowResetPass((v) => !v)}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                                tabIndex={-1}
+                            >
+                                {showResetPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                        </div>
                         {resetForm.errors.password && (
                             <p className="text-xs text-rose-600 mt-1">{resetForm.errors.password}</p>
                         )}

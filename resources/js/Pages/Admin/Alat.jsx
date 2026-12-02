@@ -8,11 +8,13 @@ import CetakLabelBarcodeModal from '../../Components/CetakLabelBarcodeModal';
 import Modal from '../../Components/Modal';
 import Pagination from '../../Components/Pagination';
 import StatusBadge from '../../Components/StatusBadge';
+import { parseBarcodeUnit } from '../../utils/barcodeUnit';
 
 export default function Alat({ alat, kategoriList, allAlatForPrint, filters }) {
     const [search, setSearch] = useState(filters?.search || '');
     const [kategori, setKategori] = useState(filters?.kategori || '');
     const [kondisi, setKondisi] = useState(filters?.kondisi || '');
+    const [scannedUnit, setScannedUnit] = useState(null);
 
     const [openModal, setOpenModal] = useState(false);
     const [editing, setEditing] = useState(null);
@@ -21,7 +23,7 @@ export default function Alat({ alat, kategoriList, allAlatForPrint, filters }) {
     const [labelModalOpen, setLabelModalOpen] = useState(false);
     const [labelTarget, setLabelTarget] = useState(null);
 
-    const { data, setData, processing, errors, reset, clearErrors } = useForm({
+    const { data, setData, post, transform, processing, errors, reset, clearErrors } = useForm({
         id_kategori: kategoriList[0]?.id_kategori || '',
         kode_alat: '',
         barcode: '',
@@ -34,12 +36,16 @@ export default function Alat({ alat, kategoriList, allAlatForPrint, filters }) {
 
     const applyFilters = (e) => {
         e?.preventDefault();
-        router.get('/admin/alat', { search, kategori, kondisi }, { preserveState: true, replace: true });
+        const { baseCode, unitNo, raw } = parseBarcodeUnit(search);
+        setScannedUnit(unitNo ? { unitNo, raw } : null);
+        router.get('/admin/alat', { search: baseCode, kategori, kondisi }, { preserveState: true, replace: true });
     };
 
     const handleScanSearch = (code) => {
-        setSearch(code);
-        router.get('/admin/alat', { search: code, kategori, kondisi }, { preserveState: true, replace: true });
+        const { baseCode, unitNo, raw } = parseBarcodeUnit(code);
+        setScannedUnit(unitNo ? { unitNo, raw } : null);
+        setSearch(baseCode);
+        router.get('/admin/alat', { search: baseCode, kategori, kondisi }, { preserveState: true, replace: true });
     };
 
     const openCreate = () => {
@@ -79,16 +85,17 @@ export default function Alat({ alat, kategoriList, allAlatForPrint, filters }) {
     const handleSubmit = (e) => {
         e.preventDefault();
         if (editing) {
-            router.post(
-                `/admin/alat/${editing.id_alat}`,
-                { ...data, _method: 'put' },
-                {
-                    forceFormData: true,
-                    onSuccess: () => setOpenModal(false),
-                }
-            );
+            transform((formData) => ({
+                ...formData,
+                _method: 'put',
+            }));
+            post(`/admin/alat/${editing.id_alat}`, {
+                forceFormData: true,
+                onSuccess: () => setOpenModal(false),
+            });
         } else {
-            router.post('/admin/alat', data, {
+            transform((formData) => formData);
+            post('/admin/alat', {
                 forceFormData: true,
                 onSuccess: () => setOpenModal(false),
             });
@@ -181,6 +188,12 @@ export default function Alat({ alat, kategoriList, allAlatForPrint, filters }) {
                         scanButtonLabel="Scan Cek Stok"
                         placeholder="Scan barcode fisik alat untuk cek detail stok..."
                     />
+                    {scannedUnit && (
+                        <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E8F3EC] border border-[#BBE0CA] text-xs text-[#135336]">
+                            <span className="font-bold">Unit Terdeteksi: Unit #{scannedUnit.unitNo}</span>
+                            <span className="font-mono text-[11px]">({scannedUnit.raw})</span>
+                        </div>
+                    )}
                 </div>
             </div>
 

@@ -1,20 +1,30 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Check, X } from 'lucide-react';
+import { Check, Printer, X } from 'lucide-react';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout';
+import BuktiPeminjamanPrint from '../../Components/BuktiPeminjamanPrint';
 import Modal from '../../Components/Modal';
+import Pagination from '../../Components/Pagination';
 import PetugasRfidPanel from '../../Components/PetugasRfidPanel';
 import StatusBadge from '../../Components/StatusBadge';
 
-export default function Validasi({ pengajuan, peminjamList }) {
+export default function Validasi({ pengajuan, peminjamList, lastPeminjaman }) {
     const [tolakTarget, setTolakTarget] = useState(null);
     const [filterUserId, setFilterUserId] = useState(null);
+    const [receiptModalOpen, setReceiptModalOpen] = useState(Boolean(lastPeminjaman));
     const { data, setData, post, processing, errors, reset } = useForm({ catatan: '' });
 
+    useEffect(() => {
+        if (lastPeminjaman) {
+            setReceiptModalOpen(true);
+        }
+    }, [lastPeminjaman]);
+
+    const pengajuanRows = pengajuan?.data || pengajuan || [];
     const filteredPengajuan = useMemo(() => {
-        if (!filterUserId) return pengajuan;
-        return pengajuan.filter((p) => Number(p.id_user) === Number(filterUserId));
-    }, [pengajuan, filterUserId]);
+        if (!filterUserId) return pengajuanRows;
+        return pengajuanRows.filter((p) => Number(p.id_user) === Number(filterUserId));
+    }, [pengajuanRows, filterUserId]);
 
     const handleSetujui = (item) => {
         if (confirm(`Setujui pengajuan ${item.alat?.nama_alat} (${item.jumlah} unit) untuk ${item.user?.nama_lengkap}?`)) {
@@ -114,6 +124,30 @@ export default function Validasi({ pengajuan, peminjamList }) {
                     </table>
                 </div>
             </div>
+
+            <Pagination links={pengajuan?.links} />
+
+            {/* Modal Bukti Peminjaman setelah disetujui */}
+            <Modal
+                open={receiptModalOpen && Boolean(lastPeminjaman)}
+                onClose={() => setReceiptModalOpen(false)}
+                title="Bukti Peminjaman Alat (Disetujui)"
+                maxWidth="max-w-3xl"
+            >
+                <div className="space-y-4">
+                    <div className="flex justify-end gap-2 print:hidden">
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#176B45] hover:bg-[#135336] text-white text-xs font-semibold"
+                        >
+                            <Printer className="w-4 h-4" />
+                            <span>Cetak Bukti Peminjaman</span>
+                        </button>
+                    </div>
+                    <BuktiPeminjamanPrint peminjaman={lastPeminjaman} />
+                </div>
+            </Modal>
 
             <Modal
                 open={Boolean(tolakTarget)}

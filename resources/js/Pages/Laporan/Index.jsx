@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import { Download, FileSpreadsheet, FileText, Filter } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Filter, RotateCcw } from 'lucide-react';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout';
 import Pagination from '../../Components/Pagination';
 import StatusBadge from '../../Components/StatusBadge';
@@ -11,6 +11,9 @@ export default function Index({ laporan, totalDenda, kelasList, kategoriList, fi
     const [tglAkhir, setTglAkhir] = useState(filters?.tgl_akhir || '');
     const [kelas, setKelas] = useState(filters?.kelas || '');
     const [kategori, setKategori] = useState(filters?.kategori || '');
+    const [nama, setNama] = useState(filters?.nama || '');
+    const [nis, setNis] = useState(filters?.nis || '');
+    const [terlambat, setTerlambat] = useState(Boolean(filters?.terlambat) || filters?.jenis === 'terlambat');
 
     const formatRupiah = (val) =>
         new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
@@ -22,6 +25,9 @@ export default function Index({ laporan, totalDenda, kelasList, kategoriList, fi
         if (tglAkhir) params.set('tgl_akhir', tglAkhir);
         if (kelas) params.set('kelas', kelas);
         if (kategori) params.set('kategori', kategori);
+        if (nama) params.set('nama', nama);
+        if (nis) params.set('nis', nis);
+        if (terlambat) params.set('terlambat', '1');
         return params.toString();
     };
 
@@ -29,9 +35,30 @@ export default function Index({ laporan, totalDenda, kelasList, kategoriList, fi
         e.preventDefault();
         router.get(
             `/${rolePrefix}/laporan`,
-            { jenis, tgl_mulai: tglMulai, tgl_akhir: tglAkhir, kelas, kategori },
+            {
+                jenis,
+                tgl_mulai: tglMulai,
+                tgl_akhir: tglAkhir,
+                kelas,
+                kategori,
+                nama,
+                nis,
+                terlambat: terlambat ? '1' : '',
+            },
             { preserveState: true, replace: true }
         );
+    };
+
+    const resetFilters = () => {
+        setJenis('semua');
+        setTglMulai('');
+        setTglAkhir('');
+        setKelas('');
+        setKategori('');
+        setNama('');
+        setNis('');
+        setTerlambat(false);
+        router.get(`/${rolePrefix}/laporan`, {}, { preserveState: true, replace: true });
     };
 
     const qs = buildQueryString();
@@ -41,72 +68,118 @@ export default function Index({ laporan, totalDenda, kelasList, kategoriList, fi
             <Head title="Laporan Peminjaman" />
 
             <div className="bg-white rounded-2xl border border-[#E6EAE7] p-5 mb-5 space-y-4">
-                <form onSubmit={applyFilters} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-                    <div>
-                        <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Jenis Laporan</label>
-                        <select
-                            value={jenis}
-                            onChange={(e) => setJenis(e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs bg-white"
+                <form onSubmit={applyFilters} className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div>
+                            <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Nama Peminjam</label>
+                            <input
+                                type="text"
+                                value={nama}
+                                onChange={(e) => setNama(e.target.value)}
+                                placeholder="Cari nama peminjam..."
+                                className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">NIS / NIP</label>
+                            <input
+                                type="text"
+                                value={nis}
+                                onChange={(e) => setNis(e.target.value)}
+                                placeholder="Cari NIS / NIP..."
+                                className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Jenis Laporan</label>
+                            <select
+                                value={jenis}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setJenis(val);
+                                    if (val === 'terlambat') setTerlambat(true);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs bg-white"
+                            >
+                                <option value="semua">Semua Transaksi</option>
+                                <option value="aktif">Sedang Dipinjam</option>
+                                <option value="dikembalikan">Sudah Dikembalikan</option>
+                                <option value="terlambat">Terlambat</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Kelas</label>
+                            <select
+                                value={kelas}
+                                onChange={(e) => setKelas(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs bg-white"
+                            >
+                                <option value="">Semua Kelas</option>
+                                {kelasList.map((k) => (
+                                    <option key={k.id_kelas} value={k.nama_kelas}>
+                                        {k.nama_kelas}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Kategori Alat</label>
+                            <select
+                                value={kategori}
+                                onChange={(e) => setKategori(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs bg-white"
+                            >
+                                <option value="">Semua Kategori</option>
+                                {kategoriList.map((kat) => (
+                                    <option key={kat.id_kategori} value={kat.id_kategori}>
+                                        {kat.nama_kategori}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Dari Tanggal</label>
+                            <input
+                                type="date"
+                                value={tglMulai}
+                                onChange={(e) => setTglMulai(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Sampai Tanggal</label>
+                            <input
+                                type="date"
+                                value={tglAkhir}
+                                onChange={(e) => setTglAkhir(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs"
+                            />
+                        </div>
+                        <div className="flex items-end">
+                            <label className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-[#DCE0DD] bg-[#F7F8F7] cursor-pointer text-xs font-semibold text-[#111814]">
+                                <input
+                                    type="checkbox"
+                                    checked={terlambat}
+                                    onChange={(e) => setTerlambat(e.target.checked)}
+                                    className="rounded border-[#DCE0DD] text-[#176B45] focus:ring-[#176B45]"
+                                />
+                                <span>Hanya yang Terlambat</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={resetFilters}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-[#DCE0DD] hover:bg-[#F7F8F7] text-[#4E5A53] text-xs font-semibold"
                         >
-                            <option value="semua">Semua Transaksi</option>
-                            <option value="aktif">Sedang Dipinjam</option>
-                            <option value="dikembalikan">Sudah Dikembalikan</option>
-                            <option value="terlambat">Terlambat</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Dari Tanggal</label>
-                        <input
-                            type="date"
-                            value={tglMulai}
-                            onChange={(e) => setTglMulai(e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs"
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Sampai Tanggal</label>
-                        <input
-                            type="date"
-                            value={tglAkhir}
-                            onChange={(e) => setTglAkhir(e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs"
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Kelas</label>
-                        <select
-                            value={kelas}
-                            onChange={(e) => setKelas(e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs bg-white"
-                        >
-                            <option value="">Semua Kelas</option>
-                            {kelasList.map((k) => (
-                                <option key={k.id_kelas} value={k.nama_kelas}>
-                                    {k.nama_kelas}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <div>
-                        <label className="block text-[11px] font-semibold text-[#6B7670] mb-1">Kategori Alat</label>
-                        <select
-                            value={kategori}
-                            onChange={(e) => setKategori(e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-[#DCE0DD] text-xs bg-white"
-                        >
-                            <option value="">Semua Kategori</option>
-                            {kategoriList.map((kat) => (
-                                <option key={kat.id_kategori} value={kat.id_kategori}>
-                                    {kat.nama_kategori}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="flex items-end">
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Reset</span>
+                        </button>
                         <button
                             type="submit"
-                            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#176B45] hover:bg-[#135336] text-white text-xs font-semibold"
+                            className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl bg-[#176B45] hover:bg-[#135336] text-white text-xs font-semibold"
                         >
                             <Filter className="w-3.5 h-3.5" />
                             <span>Terapkan Filter</span>

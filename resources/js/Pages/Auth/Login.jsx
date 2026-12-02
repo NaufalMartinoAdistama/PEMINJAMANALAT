@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Cpu, KeyRound, Lock, LogIn, Nfc, User } from 'lucide-react';
+import { ArrowLeft, Cpu, Eye, EyeOff, KeyRound, Lock, LogIn, Nfc, User } from 'lucide-react';
 import RfidTapBox from '../../Components/RfidTapBox';
 
 export default function Login() {
@@ -8,6 +8,7 @@ export default function Login() {
     const [mode, setMode] = useState('rfid');
     const [rfidUid, setRfidUid] = useState('');
     const [rfidProcessing, setRfidProcessing] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     const { data, setData, post, processing, errors } = useForm({
         username: '',
@@ -43,7 +44,16 @@ export default function Login() {
         <div className="min-h-screen bg-gradient-to-br from-[#0B2E1E] via-[#135336] to-[#238A5B] flex items-center justify-center p-4">
             <Head title="Login" />
 
-            <div className="w-full max-w-md">
+            <div className="w-full max-w-md space-y-3">
+                <div className="flex justify-start">
+                    <Link
+                        href="/"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-medium backdrop-blur-xs transition-colors"
+                    >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Kembali ke Halaman Utama</span>
+                    </Link>
+                </div>
                 <div className="bg-white rounded-3xl shadow-2xl border border-white/25 overflow-hidden">
                     <div className="px-8 pt-8 pb-6 bg-[#135336] text-white text-center">
                         {app_settings?.logo_url ? (
@@ -143,12 +153,20 @@ export default function Login() {
                                 <div className="relative">
                                     <Lock className="w-4 h-4 text-[#7D8781] absolute left-3.5 top-1/2 -translate-y-1/2" />
                                     <input
-                                        type="password"
+                                        type={showPassword ? 'text' : 'password'}
                                         value={data.password}
                                         onChange={(e) => setData('password', e.target.value)}
                                         placeholder="Masukkan password"
-                                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#DCE0DD] text-sm focus:outline-none focus:ring-2 focus:ring-[#176B45]"
+                                        className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#DCE0DD] text-sm focus:outline-none focus:ring-2 focus:ring-[#176B45]"
                                     />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#7D8781] hover:text-[#111814]"
+                                        tabIndex={-1}
+                                    >
+                                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
                                 </div>
                                 {errors.password && (
                                     <p className="mt-1.5 text-xs text-rose-600">{errors.password}</p>

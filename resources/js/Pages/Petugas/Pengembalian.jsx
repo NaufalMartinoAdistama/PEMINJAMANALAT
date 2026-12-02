@@ -4,20 +4,24 @@ import { Banknote, CheckCircle2, CreditCard, Printer, RefreshCw, RotateCcw, Sear
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout';
 import BarcodeBadge from '../../Components/BarcodeBadge';
 import BarcodeScannerInput from '../../Components/BarcodeScannerInput';
+import BuktiPeminjamanPrint from '../../Components/BuktiPeminjamanPrint';
 import BuktiPengembalianPrint from '../../Components/BuktiPengembalianPrint';
 import DuitkuPayModal from '../../Components/DuitkuPayModal';
 import Modal from '../../Components/Modal';
+import Pagination from '../../Components/Pagination';
 import PetugasRfidPanel from '../../Components/PetugasRfidPanel';
+import { parseBarcodeUnit } from '../../utils/barcodeUnit';
 
 export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengembalian, tagihanDenda = [], filters }) {
-    const { app_settings } = usePage().props;
-    const [activeTab, setActiveTab] = useState('aktif'); // 'aktif' | 'denda'
+    const { app_settings, flash } = usePage().props;
     const [search, setSearch] = useState(filters?.search || '');
     const [barcodeScan, setBarcodeScan] = useState('');
     const [scanMessage, setScanMessage] = useState('');
     const [filterUserId, setFilterUserId] = useState(null);
     const [target, setTarget] = useState(null);
+    const [scannedUnit, setScannedUnit] = useState(null);
     const [receiptModalOpen, setReceiptModalOpen] = useState(Boolean(lastPengembalian));
+    const [pinjamReceiptTarget, setPinjamReceiptTarget] = useState(null);
     const [duitkuTarget, setDuitkuTarget] = useState(null);
 
     useEffect(() => {
@@ -30,42 +34,56 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
         tgl_kembali: new Date().toISOString().slice(0, 10),
         kondisi_kembali: 'baik',
         denda_kerusakan_override: '',
+        metode_pembayaran: 'TUNAI',
     });
 
     const formatRupiah = (val) =>
         new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
 
+    const loanRows = peminjamanAktif?.data || peminjamanAktif || [];
     const displayedLoans = useMemo(() => {
-        if (!filterUserId) return peminjamanAktif;
-        return peminjamanAktif.filter((item) => Number(item.id_user) === Number(filterUserId));
-    }, [peminjamanAktif, filterUserId]);
+        if (!filterUserId) return loanRows;
+        return loanRows.filter((item) => Number(item.id_user) === Number(filterUserId));
+    }, [loanRows, filterUserId]);
 
     const handleSearch = (e) => {
         e.preventDefault();
         router.get('/petugas/pengembalian', { search }, { preserveState: true, replace: true });
     };
 
-    const openProses = (item) => {
+    const openProses = (item, unitNo = null) => {
         setData({
             tgl_kembali: new Date().toISOString().slice(0, 10),
             kondisi_kembali: 'baik',
             denda_kerusakan_override: '',
+            metode_pembayaran: 'TUNAI',
         });
+        setScannedUnit(unitNo);
         setTarget(item);
     };
 
     const handleBarcodeQuickReturn = (code) => {
         setScanMessage('');
-        const normalized = code.trim().toLowerCase();
-        const found = displayedLoans.find(
-            (item) =>
-                (item.alat?.barcode || '').toLowerCase() === normalized ||
-                (item.alat?.kode_alat || '').toLowerCase() === normalized
-        );
+        const { baseCode, unitNo } = parseBarcodeUnit(code);
+        const normalized = baseCode.toLowerCase();
+
+        const matchesBase = (item) =>
+            (item.alat?.barcode || '').toLowerCase() === normalized ||
+            (item.alat?.kode_alat || '').toLowerCase() === normalized;
+
+        let found = null;
+        if (unitNo) {
+            found = displayedLoans.find(
+                (item) => matchesBase(item) && (item.catatan || '').includes(`Unit #${unitNo}`)
+            );
+        }
+        if (!found) {
+            found = displayedLoans.find(matchesBase);
+        }
 
         if (found) {
             setBarcodeScan('');
-            openProses(found);
+            openProses(found, unitNo);
         } else {
             setScanMessage(`Tidak ditemukan peminjaman aktif dengan barcode/kode "${code}".`);
         }
@@ -121,7 +139,7 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
         router.post(`/petugas/denda/${idPengembalian}/cek-status`, { simulate });
     };
 
-    const belumLunasCount = tagihanDenda.filter((t) => t.status_pembayaran !== 'lunas').length;
+    const unpaidDenda = tagihanDenda.filter((t) => t.status_pembayaran !== 'lunas');
 
     return (
         <AuthenticatedLayout title="Proses Pengembalian & Pembayaran Denda">
@@ -133,39 +151,7 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
                 onResetFilter={() => setFilterUserId(null)}
             />
 
-            {/* Tab Switcher */}
-            <div className="bg-white rounded-2xl border border-[#E6EAE7] p-2 mb-5 flex flex-wrap gap-2 print:hidden">
-                <button
-                    type="button"
-                    onClick={() => setActiveTab('aktif')}
-                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                        activeTab === 'aktif'
-                            ? 'bg-[#176B45] text-white'
-                            : 'text-[#6B7670] hover:bg-[#F7F8F7] hover:text-[#111814]'
-                    }`}
-                >
-                    Peminjaman Aktif ({displayedLoans.length})
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setActiveTab('denda')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                        activeTab === 'denda'
-                            ? 'bg-[#176B45] text-white'
-                            : 'text-[#6B7670] hover:bg-[#F7F8F7] hover:text-[#111814]'
-                    }`}
-                >
-                    <span>Tagihan & Pembayaran Denda</span>
-                    {belumLunasCount > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">
-                            {belumLunasCount}
-                        </span>
-                    )}
-                </button>
-            </div>
-
-            {activeTab === 'aktif' ? (
-                <>
+            <>
                     <div className="bg-white rounded-2xl border border-[#E6EAE7] p-4 mb-5 space-y-4">
                         <div>
                             <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1.5">
@@ -241,14 +227,24 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
                                                 <td className="px-5 py-3 text-xs text-slate-600">{item.tgl_pinjam}</td>
                                                 <td className="px-5 py-3 text-xs font-medium text-slate-800">{item.tgl_kembali_rencana}</td>
                                                 <td className="px-5 py-3 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openProses(item)}
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#176B45] hover:bg-[#135336] text-white text-xs font-medium"
-                                                    >
-                                                        <RotateCcw className="w-3.5 h-3.5" />
-                                                        <span>Proses Kembali</span>
-                                                    </button>
+                                                    <div className="inline-flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPinjamReceiptTarget(item)}
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium"
+                                                        >
+                                                            <Printer className="w-3.5 h-3.5" />
+                                                            <span>Bukti Pinjam</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openProses(item)}
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#176B45] hover:bg-[#135336] text-white text-xs font-medium"
+                                                        >
+                                                            <RotateCcw className="w-3.5 h-3.5" />
+                                                            <span>Proses Kembali</span>
+                                                        </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ))
@@ -257,10 +253,17 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
                             </table>
                         </div>
                     </div>
+
+                    <Pagination links={peminjamanAktif?.links} />
                 </>
-            ) : (
-                /* Tab Tagihan & Pembayaran Denda */
-                <div className="bg-white rounded-2xl border border-[#E6EAE7] shadow-xs overflow-hidden">
+
+            {unpaidDenda.length > 0 && (
+                <div className="mt-6 bg-white rounded-2xl border border-amber-200 shadow-xs overflow-hidden">
+                    <div className="px-4 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                            Tagihan Denda Belum Lunas ({unpaidDenda.length})
+                        </h3>
+                    </div>
                     <div className="overflow-x-auto">
                         <table className="w-full text-xs text-left">
                             <thead className="bg-[#E8F3EC] text-[#135336] uppercase">
@@ -275,14 +278,7 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#EEF2EF]">
-                                {tagihanDenda.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="7" className="px-5 py-10 text-center text-[#7D8781]">
-                                            Belum ada tagihan denda pengembalian.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    tagihanDenda.map((t) => {
+                                {unpaidDenda.map((t) => {
                                         const isLunas = t.status_pembayaran === 'lunas';
                                         return (
                                             <tr key={t.id_pengembalian} className="hover:bg-[#F7F8F7]">
@@ -355,8 +351,7 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
                                                 </td>
                                             </tr>
                                         );
-                                    })
-                                )}
+                                    })}
                             </tbody>
                         </table>
                     </div>
@@ -374,6 +369,11 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
                     <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
                         <p>Peminjam: <strong>{target?.user?.nama_lengkap}</strong></p>
                         <p>Alat: <strong>{target?.alat?.nama_alat}</strong> ({target?.jumlah} unit)</p>
+                        {scannedUnit && (
+                            <p className="text-[#176B45]">
+                                Unit Dipindai: <strong className="font-mono">Unit #{scannedUnit}</strong>
+                            </p>
+                        )}
                         <p>Jatuh Tempo: <strong>{target?.tgl_kembali_rencana}</strong></p>
                     </div>
 
@@ -441,6 +441,49 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
                         </div>
                     </div>
 
+                    {preview.total > 0 && (
+                        <div className="p-3.5 rounded-xl bg-[#F7F8F7] border border-[#E6EAE7] space-y-2">
+                            <label className="block text-xs font-bold uppercase tracking-wider text-[#135336]">
+                                Pilihan Pembayaran Denda
+                            </label>
+                            <select
+                                value={data.metode_pembayaran}
+                                onChange={(e) => setData('metode_pembayaran', e.target.value)}
+                                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white font-medium"
+                            >
+                                <option value="TUNAI">Tunai — Langsung Lunas</option>
+                                <option value="TRANSFER">Transfer / QRIS Manual — Langsung Lunas</option>
+                                <option value="SP">QRIS (Duitku Online)</option>
+                                <option value="BC" disabled={preview.total < 10000}>
+                                    BCA Virtual Account (Duitku) {preview.total < 10000 ? '— Min. Rp10.000' : ''}
+                                </option>
+                                <option value="M2" disabled={preview.total < 10000}>
+                                    Mandiri Virtual Account (Duitku) {preview.total < 10000 ? '— Min. Rp10.000' : ''}
+                                </option>
+                                <option value="I1" disabled={preview.total < 10000}>
+                                    BNI Virtual Account (Duitku) {preview.total < 10000 ? '— Min. Rp10.000' : ''}
+                                </option>
+                                <option value="BR" disabled={preview.total < 10000}>
+                                    BRI Virtual Account (Duitku) {preview.total < 10000 ? '— Min. Rp10.000' : ''}
+                                </option>
+                                <option value="BELUM_BAYAR">Bayar Nanti (Catat Belum Lunas)</option>
+                            </select>
+                            <p className="text-[11px] text-[#6B7670]">
+                                {data.metode_pembayaran === 'TUNAI' || data.metode_pembayaran === 'TRANSFER'
+                                    ? 'Status langsung tercatat PEMBAYARAN LUNAS pada bukti pengembalian.'
+                                    : data.metode_pembayaran === 'BELUM_BAYAR'
+                                    ? 'Tagihan dicatat sebagai Belum Lunas dan dapat dibayar nanti.'
+                                    : 'Anda akan diarahkan ke halaman pembayaran Duitku setelah konfirmasi.'}
+                            </p>
+                        </div>
+                    )}
+
+                    {flash?.error && (
+                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                            {flash.error}
+                        </div>
+                    )}
+
                     <div className="flex justify-end gap-2 pt-2">
                         <button
                             type="button"
@@ -479,6 +522,28 @@ export default function Pengembalian({ peminjamanAktif, peminjamList, lastPengem
                         </button>
                     </div>
                     <BuktiPengembalianPrint peminjaman={lastPengembalian} />
+                </div>
+            </Modal>
+
+            {/* Modal Bukti Peminjaman (Cetak Ulang dari Tabel Pengembalian) */}
+            <Modal
+                open={Boolean(pinjamReceiptTarget)}
+                onClose={() => setPinjamReceiptTarget(null)}
+                title="Bukti Peminjaman Alat"
+                maxWidth="max-w-3xl"
+            >
+                <div className="space-y-4">
+                    <div className="flex justify-end gap-2 print:hidden">
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#176B45] hover:bg-[#135336] text-white text-xs font-semibold"
+                        >
+                            <Printer className="w-4 h-4" />
+                            <span>Cetak Bukti Peminjaman</span>
+                        </button>
+                    </div>
+                    <BuktiPeminjamanPrint peminjaman={pinjamReceiptTarget} />
                 </div>
             </Modal>
 

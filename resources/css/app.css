@@ -10,3 +10,15 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+@layer base {
+    html,
+    body {
+        overflow-x: clip;
+        -webkit-text-size-adjust: 100%;
+    }
+}
+
+.overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+}

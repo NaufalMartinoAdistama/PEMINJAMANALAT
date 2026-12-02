@@ -9,8 +9,10 @@ use App\Models\Pengaturan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -51,7 +53,9 @@ class LaporanController extends Controller
             $query->where('peminjaman.status', 'disetujui');
         } elseif ($jenis === 'dikembalikan') {
             $query->where('peminjaman.status', 'dikembalikan');
-        } elseif ($jenis === 'terlambat') {
+        }
+
+        if ($jenis === 'terlambat' || $request->boolean('terlambat')) {
             $query->where(function ($q) use ($today) {
                 $q->where('pengembalian.hari_terlambat', '>', 0)
                     ->orWhere(function ($q2) use ($today) {
@@ -59,6 +63,14 @@ class LaporanController extends Controller
                             ->whereDate('peminjaman.tgl_kembali_rencana', '<', $today);
                     });
             });
+        }
+
+        if ($request->filled('nama')) {
+            $query->where('users.nama_lengkap', 'like', '%' . trim((string) $request->nama) . '%');
+        }
+
+        if ($request->filled('nis')) {
+            $query->where('users.nis_nip', 'like', '%' . trim((string) $request->nis) . '%');
         }
 
         if ($request->filled('tgl_mulai')) {
@@ -82,9 +94,29 @@ class LaporanController extends Controller
 
     public function index(Request $request): Response
     {
+        if (
+            ! Schema::hasTable('peminjaman')
+            || ! Schema::hasTable('users')
+            || ! Schema::hasTable('alat')
+            || ! Schema::hasTable('kategori')
+            || ! Schema::hasTable('pengembalian')
+        ) {
+            return Inertia::render('Laporan/Index', [
+                'laporan' => new LengthAwarePaginator([], 0, 10, 1, [
+                    'path' => $request->url(),
+                    'query' => $request->query(),
+                ]),
+                'totalDenda' => 0,
+                'kelasList' => [],
+                'kategoriList' => [],
+                'filters' => $request->only(['jenis', 'tgl_mulai', 'tgl_akhir', 'kelas', 'kategori', 'nama', 'nis', 'terlambat']),
+                'rolePrefix' => Auth::user()->role === 'admin' ? 'admin' : 'petugas',
+            ]);
+        }
+
         $baseQuery = $this->buildQuery($request);
         $totalDenda = (float) (clone $baseQuery)->get()->sum('denda');
-        $laporan = $baseQuery->orderByDesc('peminjaman.id_peminjaman')->paginate(15)->withQueryString();
+        $laporan = $baseQuery->orderByDesc('peminjaman.id_peminjaman')->paginate(10)->withQueryString();
 
         $kelasList = Kelas::where('status', 'aktif')
             ->orderBy('tingkat')

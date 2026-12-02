@@ -1,17 +1,21 @@
 import { useMemo, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Check, Download, Printer, RotateCcw, Search, X } from 'lucide-react';
+import { Check, Printer, RotateCcw, Search, X } from 'lucide-react';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout';
+import BuktiPeminjamanPrint from '../../Components/BuktiPeminjamanPrint';
+import BuktiPengembalianPrint from '../../Components/BuktiPengembalianPrint';
 import Modal from '../../Components/Modal';
 import Pagination from '../../Components/Pagination';
 import StatusBadge from '../../Components/StatusBadge';
 
-export default function Transaksi({ transaksi, filters }) {
+export default function Transaksi({ transaksi, receiptMap = {}, filters }) {
     const [search, setSearch] = useState(filters?.search || '');
     const [status, setStatus] = useState(filters?.status || '');
 
     const [tolakTarget, setTolakTarget] = useState(null);
     const [kembaliTarget, setKembaliTarget] = useState(null);
+    const [pinjamReceiptTarget, setPinjamReceiptTarget] = useState(null);
+    const [kembaliReceiptTarget, setKembaliReceiptTarget] = useState(null);
 
     const tolakForm = useForm({ catatan: '' });
     const kembaliForm = useForm({
@@ -87,24 +91,6 @@ export default function Transaksi({ transaksi, filters }) {
                         Filter
                     </button>
                 </form>
-
-                <div className="flex items-center gap-2">
-                    <a
-                        href={`/admin/transaksi/export${status ? `?status=${status}` : ''}`}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E6EAE7] bg-white hover:bg-[#E8F3EC] text-[#135336] text-sm font-medium"
-                    >
-                        <Download className="w-4 h-4" />
-                        <span>Export CSV</span>
-                    </a>
-                    <button
-                        type="button"
-                        onClick={() => window.print()}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#176B45] hover:bg-[#135336] text-white text-sm font-medium"
-                    >
-                        <Printer className="w-4 h-4" />
-                        <span>Cetak</span>
-                    </button>
-                </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-[#E6EAE7] shadow-xs overflow-hidden">
@@ -154,45 +140,67 @@ export default function Transaksi({ transaksi, filters }) {
                                             )}
                                         </td>
                                         <td className="px-4 py-3 text-right print:hidden">
-                                            {row.status === 'menunggu' && (
-                                                <div className="inline-flex items-center gap-1">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleSetujui(row)}
-                                                        title="Setujui"
-                                                        className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                                    >
-                                                        <Check className="w-4 h-4" />
-                                                    </button>
+                                            <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                                                {row.status === 'menunggu' && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSetujui(row)}
+                                                            title="Setujui"
+                                                            className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                                        >
+                                                            <Check className="w-4 h-4" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                tolakForm.reset();
+                                                                setTolakTarget(row);
+                                                            }}
+                                                            title="Tolak"
+                                                            className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                                        >
+                                                            <X className="w-4 h-4" />
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {row.status === 'disetujui' && (
                                                     <button
                                                         type="button"
                                                         onClick={() => {
-                                                            tolakForm.reset();
-                                                            setTolakTarget(row);
+                                                            kembaliForm.setData({
+                                                                tgl_kembali: new Date().toISOString().slice(0, 10),
+                                                                kondisi_kembali: 'baik',
+                                                            });
+                                                            setKembaliTarget(row);
                                                         }}
-                                                        title="Tolak"
-                                                        className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E8F3EC] text-blue-700 hover:bg-blue-100 text-xs font-medium"
                                                     >
-                                                        <X className="w-4 h-4" />
+                                                        <RotateCcw className="w-3.5 h-3.5" />
+                                                        <span>Kembalikan</span>
                                                     </button>
-                                                </div>
-                                            )}
-                                            {row.status === 'disetujui' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        kembaliForm.setData({
-                                                            tgl_kembali: new Date().toISOString().slice(0, 10),
-                                                            kondisi_kembali: 'baik',
-                                                        });
-                                                        setKembaliTarget(row);
-                                                    }}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E8F3EC] text-blue-700 hover:bg-blue-100 text-xs font-medium"
-                                                >
-                                                    <RotateCcw className="w-3.5 h-3.5" />
-                                                    <span>Kembalikan</span>
-                                                </button>
-                                            )}
+                                                )}
+                                                {['disetujui', 'dikembalikan'].includes(row.status) && receiptMap[row.id_peminjaman] && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPinjamReceiptTarget(receiptMap[row.id_peminjaman])}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium"
+                                                    >
+                                                        <Printer className="w-3.5 h-3.5" />
+                                                        <span>Bukti Pinjam</span>
+                                                    </button>
+                                                )}
+                                                {row.status === 'dikembalikan' && receiptMap[row.id_peminjaman]?.pengembalian && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setKembaliReceiptTarget(receiptMap[row.id_peminjaman])}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#176B45] hover:bg-[#135336] text-white text-xs font-medium"
+                                                    >
+                                                        <Printer className="w-3.5 h-3.5" />
+                                                        <span>Bukti Kembali</span>
+                                                    </button>
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))
@@ -287,6 +295,48 @@ export default function Transaksi({ transaksi, filters }) {
                         </button>
                     </div>
                 </form>
+            </Modal>
+
+            <Modal
+                open={Boolean(pinjamReceiptTarget)}
+                onClose={() => setPinjamReceiptTarget(null)}
+                title="Bukti Peminjaman Alat"
+                maxWidth="max-w-3xl"
+            >
+                <div className="space-y-4">
+                    <div className="flex justify-end gap-2 print:hidden">
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#176B45] hover:bg-[#135336] text-white text-xs font-semibold"
+                        >
+                            <Printer className="w-4 h-4" />
+                            <span>Cetak Bukti Peminjaman</span>
+                        </button>
+                    </div>
+                    <BuktiPeminjamanPrint peminjaman={pinjamReceiptTarget} />
+                </div>
+            </Modal>
+
+            <Modal
+                open={Boolean(kembaliReceiptTarget)}
+                onClose={() => setKembaliReceiptTarget(null)}
+                title="Bukti Pengembalian Alat & Kwitansi Denda"
+                maxWidth="max-w-3xl"
+            >
+                <div className="space-y-4">
+                    <div className="flex justify-end gap-2 print:hidden">
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#176B45] hover:bg-[#135336] text-white text-xs font-semibold"
+                        >
+                            <Printer className="w-4 h-4" />
+                            <span>Cetak Bukti Pengembalian</span>
+                        </button>
+                    </div>
+                    <BuktiPengembalianPrint peminjaman={kembaliReceiptTarget} />
+                </div>
             </Modal>
         </AuthenticatedLayout>
     );

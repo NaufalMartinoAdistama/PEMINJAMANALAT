@@ -3,10 +3,12 @@ import { Head, Link, router } from '@inertiajs/react';
 import { CheckCircle2, CreditCard, ExternalLink, Printer, RefreshCw } from 'lucide-react';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout';
 import DuitkuPayModal from '../../Components/DuitkuPayModal';
+import Pagination from '../../Components/Pagination';
 import StatusBadge from '../../Components/StatusBadge';
 
 export default function Riwayat({ riwayat, kuotaAktif, maksKuota }) {
     const [duitkuTarget, setDuitkuTarget] = useState(null);
+    const riwayatRows = riwayat?.data || riwayat || [];
 
     const formatRupiah = (val) =>
         new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
@@ -23,7 +25,7 @@ export default function Riwayat({ riwayat, kuotaAktif, maksKuota }) {
                 <div>
                     <p className="text-sm font-bold text-[#111814]">Ringkasan Riwayat Anda</p>
                     <p className="text-xs text-[#7D8781]">
-                        Total transaksi: {riwayat.length} • Pinjaman aktif saat ini: {kuotaAktif} / {maksKuota}
+                        Total transaksi: {riwayat?.total ?? riwayatRows.length} • Pinjaman aktif saat ini: {kuotaAktif} / {maksKuota}
                     </p>
                 </div>
             </div>
@@ -43,14 +45,14 @@ export default function Riwayat({ riwayat, kuotaAktif, maksKuota }) {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                            {riwayat.length === 0 ? (
+                            {riwayatRows.length === 0 ? (
                                 <tr>
                                     <td colSpan="7" className="px-5 py-10 text-center text-slate-500">
                                         Anda belum memiliki riwayat peminjaman alat.
                                     </td>
                                 </tr>
                             ) : (
-                                riwayat.map((item) => {
+                                riwayatRows.map((item) => {
                                     const peng = item.pengembalian;
                                     const adaDenda = peng && Number(peng.denda) > 0;
                                     const statusBayar = peng?.status_pembayaran;
@@ -149,13 +151,15 @@ export default function Riwayat({ riwayat, kuotaAktif, maksKuota }) {
                                                         </>
                                                     )}
 
-                                                    <Link
-                                                        href={`/peminjam/cetak-bukti/${item.id_peminjaman}`}
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium"
-                                                    >
-                                                        <Printer className="w-3.5 h-3.5" />
-                                                        <span>Bukti Pinjam</span>
-                                                    </Link>
+                                                    {['disetujui', 'dikembalikan'].includes(item.status) && (
+                                                        <Link
+                                                            href={`/peminjam/cetak-bukti/${item.id_peminjaman}`}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium"
+                                                        >
+                                                            <Printer className="w-3.5 h-3.5" />
+                                                            <span>Bukti Pinjam</span>
+                                                        </Link>
+                                                    )}
                                                     {item.status === 'dikembalikan' && peng && (
                                                         <Link
                                                             href={`/peminjam/cetak-pengembalian/${item.id_peminjaman}`}
@@ -175,6 +179,8 @@ export default function Riwayat({ riwayat, kuotaAktif, maksKuota }) {
                     </table>
                 </div>
             </div>
+
+            <Pagination links={riwayat?.links} />
 
             <DuitkuPayModal
                 open={Boolean(duitkuTarget)}

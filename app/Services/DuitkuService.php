@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\LogAktivitas;
 use App\Models\PembayaranDenda;
 use App\Models\Pengaturan;
 use App\Models\Pengembalian;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 
 class DuitkuService
@@ -117,5 +120,71 @@ class DuitkuService
         ]);
 
         return $response->json() ?? [];
+    }
+
+    public function syncFromReturn(Request $request, ?int $onlyUserId = null): ?string
+    {
+        $orderId = $request->query('merchantOrderId');
+        $resultCode = (string) $request->query('resultCode', '');
+
+        $pembayaran = null;
+        if ($orderId) {
+            $pembayaran = PembayaranDenda::with('pengembalian.peminjaman')
+                ->where('merchant_order_id', $orderId)
+                ->first();
+        } else {
+            $q = PembayaranDenda::with('pengembalian.peminjaman')
+                ->where('status', 'PENDING')
+                ->latest('id_pembayaran');
+            if ($onlyUserId) {
+                $q->whereHas('pengembalian.peminjaman', fn ($p) => $p->where('id_user', $onlyUserId));
+            }
+            $pembayaran = $q->first();
+        }
+
+        if (! $pembayaran) {
+            return null;
+        }
+
+        if ($pembayaran->status === 'SUCCESS') {
+            return 'Pembayaran denda berhasil dikonfirmasi LUNAS!';
+        }
+
+        try {
+            $res = $this->checkTransactionStatus($pembayaran->merchant_order_id);
+            $isPaid = (($res['statusCode'] ?? '') === '00') || ($this->sandbox && $resultCode === '00');
+
+            if ($isPaid) {
+                $pembayaran->update(['status' => 'SUCCESS', 'raw_callback' => $res]);
+                $pengembalian = $pembayaran->pengembalian;
+                if ($pengembalian && $pengembalian->status_pembayaran !== 'lunas') {
+                    $pengembalian->update([
+                        'status_pembayaran' => 'lunas',
+                        'metode_pembayaran' => 'DUITKU_' . ($pembayaran->payment_method ?: 'ONLINE'),
+                        'tgl_bayar' => now(),
+                    ]);
+
+                    LogAktivitas::create([
+                        'id_user' => Auth::id() ?? $pengembalian->peminjaman?->id_user,
+                        'aktivitas' => 'PEMBAYARAN DENDA LUNAS',
+                        'keterangan' => "Denda #KMB-{$pengembalian->id_pengembalian} sebesar Rp" . number_format((float) $pengembalian->denda, 0, ',', '.') . " lunas via DUITKU.",
+                    ]);
+                }
+
+                return 'Pembayaran denda berhasil dikonfirmasi LUNAS!';
+            }
+        } catch (\Throwable $e) {
+            if ($this->sandbox && $resultCode === '00') {
+                $pembayaran->update(['status' => 'SUCCESS']);
+                $pembayaran->pengembalian?->update([
+                    'status_pembayaran' => 'lunas',
+                    'metode_pembayaran' => 'DUITKU_' . ($pembayaran->payment_method ?: 'ONLINE'),
+                    'tgl_bayar' => now(),
+                ]);
+                return 'Pembayaran denda berhasil dikonfirmasi LUNAS!';
+            }
+        }
+
+        return null;
     }
 }

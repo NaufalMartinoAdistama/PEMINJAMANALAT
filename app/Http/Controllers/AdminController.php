@@ -11,13 +11,16 @@ use App\Models\Pengaturan;
 use App\Models\Pengembalian;
 use App\Models\User;
 use App\Support\DbErrorHelper;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -26,8 +29,50 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminController extends Controller
 {
+    private function emptyPaginator(Request $request, int $perPage = 10): LengthAwarePaginator
+    {
+        return new LengthAwarePaginator([], 0, $perPage, 1, [
+            'path' => $request->url(),
+            'query' => $request->query(),
+        ]);
+    }
+
     public function dashboard(): Response
     {
+        if (
+            ! Schema::hasView('v_inventaris_alat')
+            || ! Schema::hasTable('peminjaman')
+            || ! Schema::hasTable('pengembalian')
+            || ! Schema::hasTable('users')
+            || ! Schema::hasTable('log_aktivitas')
+        ) {
+            return Inertia::render('Admin/Dashboard', [
+                'stats' => [
+                    'total_jenis_alat' => 0,
+                    'total_aset' => 0,
+                    'stok_tersedia' => 0,
+                    'sedang_dipinjam' => 0,
+                    'transaksi_bulan_ini' => 0,
+                    'transaksi_bulan_lalu' => 0,
+                    'peminjaman_aktif' => 0,
+                    'menunggu_validasi' => 0,
+                    'terlambat_count' => 0,
+                    'total_denda' => 0,
+                    'users_per_role' => [
+                        'admin' => 0,
+                        'petugas' => 0,
+                        'peminjam' => 0,
+                    ],
+                ],
+                'trenBulanan' => [],
+                'topAlat' => [],
+                'perKelas' => [],
+                'kondisiAlat' => [],
+                'logTerbaru' => [],
+                'jatuhTempo' => [],
+            ]);
+        }
+
         $inventaris = DB::table('v_inventaris_alat')->get();
         $today = Carbon::today()->toDateString();
         $bulanIni = Carbon::now()->format('Y-m');
@@ -128,6 +173,14 @@ class AdminController extends Controller
     // ==================== KELOLA USERS ====================
     public function users(Request $request): Response
     {
+        if (! Schema::hasTable('users')) {
+            return Inertia::render('Admin/Users', [
+                'users' => $this->emptyPaginator($request),
+                'kelasList' => [],
+                'filters' => $request->only(['search', 'role', 'status']),
+            ]);
+        }
+
         $query = User::query();
 
         if ($request->filled('search')) {
@@ -150,10 +203,12 @@ class AdminController extends Controller
         }
 
         $users = $query->orderByDesc('id_user')->paginate(10)->withQueryString();
-        $kelasList = Kelas::where('status', 'aktif')
-            ->orderBy('tingkat')
-            ->orderBy('nama_kelas')
-            ->get(['id_kelas', 'nama_kelas', 'tingkat']);
+        $kelasList = Schema::hasTable('kelas')
+            ? Kelas::where('status', 'aktif')
+                ->orderBy('tingkat')
+                ->orderBy('nama_kelas')
+                ->get(['id_kelas', 'nama_kelas', 'tingkat'])
+            : collect();
 
         return Inertia::render('Admin/Users', [
             'users' => $users,
@@ -292,6 +347,13 @@ class AdminController extends Controller
     // ==================== KELOLA KATEGORI ====================
     public function kategori(Request $request): Response
     {
+        if (! Schema::hasTable('kategori') || ! Schema::hasTable('alat')) {
+            return Inertia::render('Admin/Kategori', [
+                'kategori' => $this->emptyPaginator($request),
+                'filters' => $request->only(['search']),
+            ]);
+        }
+
         $query = Kategori::withCount('alat');
 
         if ($request->filled('search')) {
@@ -348,6 +410,15 @@ class AdminController extends Controller
     // ==================== KELOLA ALAT & BARCODE ====================
     public function alat(Request $request): Response
     {
+        if (! Schema::hasTable('alat') || ! Schema::hasView('v_inventaris_alat')) {
+            return Inertia::render('Admin/Alat', [
+                'alat' => $this->emptyPaginator($request),
+                'kategoriList' => [],
+                'allAlatForPrint' => [],
+                'filters' => $request->only(['search', 'kategori', 'kondisi']),
+            ]);
+        }
+
         $query = DB::table('v_inventaris_alat')
             ->join('alat', 'v_inventaris_alat.id_alat', '=', 'alat.id_alat')
             ->select(
@@ -380,7 +451,9 @@ class AdminController extends Controller
             return $row;
         });
 
-        $kategoriList = Kategori::orderBy('nama_kategori')->get();
+        $kategoriList = Schema::hasTable('kategori')
+            ? Kategori::orderBy('nama_kategori')->get()
+            : collect();
         $allAlatForPrint = DB::table('v_inventaris_alat')
             ->select('id_alat', 'kode_alat', 'barcode', 'nama_alat', 'stok_tersedia', 'total_aset')
             ->orderBy('nama_alat')
@@ -500,9 +573,55 @@ class AdminController extends Controller
         }
     }
 
+    public function exportLabelPdf(Request $request)
+    {
+        $validated = $request->validate([
+            'labels' => ['required', 'array', 'min:1'],
+            'labels.*.nama_alat' => ['required', 'string'],
+            'labels.*.uniqueId' => ['required', 'string'],
+            'labels.*.scanCode' => ['required', 'string'],
+            'labels.*.barcode_img' => ['nullable', 'string'],
+            'panel_color' => ['nullable', 'string', 'max:20'],
+            'show_barcode' => ['nullable', 'boolean'],
+        ]);
+
+        $settings = Pengaturan::current();
+        $logoBase64 = null;
+        if ($settings->logo) {
+            $fullPath = storage_path('app/public/' . ltrim($settings->logo, '/'));
+            if (file_exists($fullPath)) {
+                $ext = pathinfo($fullPath, PATHINFO_EXTENSION);
+                $logoBase64 = 'data:image/' . $ext . ';base64,' . base64_encode(file_get_contents($fullPath));
+            }
+        }
+
+        $pdf = Pdf::loadView('pdf.label_barcode', [
+            'labels' => $validated['labels'],
+            'panelColor' => $validated['panel_color'] ?? '#DC2626',
+            'showBarcode' => (bool) ($validated['show_barcode'] ?? true),
+            'settings' => $settings,
+            'logoBase64' => $logoBase64,
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->download('Label_Barcode_Aset.pdf');
+    }
+
     // ==================== KELOLA TRANSAKSI & LAPORAN ====================
     public function transaksi(Request $request): Response
     {
+        if (
+            ! Schema::hasTable('peminjaman')
+            || ! Schema::hasView('v_laporan_peminjaman')
+            || ! Schema::hasTable('alat')
+            || ! Schema::hasTable('pengembalian')
+        ) {
+            return Inertia::render('Admin/Transaksi', [
+                'transaksi' => $this->emptyPaginator($request),
+                'receiptMap' => [],
+                'filters' => $request->only(['search', 'status']),
+            ]);
+        }
+
         $query = DB::table('v_laporan_peminjaman')
             ->join('peminjaman', 'v_laporan_peminjaman.id_peminjaman', '=', 'peminjaman.id_peminjaman')
             ->join('alat', 'peminjaman.id_alat', '=', 'alat.id_alat')
@@ -529,10 +648,21 @@ class AdminController extends Controller
             $query->where('v_laporan_peminjaman.status', $request->status);
         }
 
-        $transaksi = $query->orderByDesc('v_laporan_peminjaman.id_peminjaman')->paginate(12)->withQueryString();
+        $transaksi = $query->orderByDesc('v_laporan_peminjaman.id_peminjaman')->paginate(10)->withQueryString();
+
+        $receiptMap = Peminjaman::with([
+            'user:id_user,nama_lengkap,nis_nip,kelas,username,no_telp,alamat',
+            'alat.kategori',
+            'petugas:id_user,nama_lengkap',
+            'pengembalian.petugas:id_user,nama_lengkap',
+        ])
+            ->whereIn('id_peminjaman', $transaksi->pluck('id_peminjaman'))
+            ->get()
+            ->keyBy('id_peminjaman');
 
         return Inertia::render('Admin/Transaksi', [
             'transaksi' => $transaksi,
+            'receiptMap' => $receiptMap,
             'filters' => $request->only(['search', 'status']),
         ]);
     }
@@ -633,6 +763,14 @@ class AdminController extends Controller
     // ==================== LOG AKTIVITAS ====================
     public function logAktivitas(Request $request): Response
     {
+        if (! Schema::hasTable('log_aktivitas') || ! Schema::hasTable('users')) {
+            return Inertia::render('Admin/LogAktivitas', [
+                'logs' => $this->emptyPaginator($request),
+                'aktivitasList' => [],
+                'filters' => $request->only(['search', 'aktivitas']),
+            ]);
+        }
+
         $query = LogAktivitas::with('user:id_user,nama_lengkap,username,role');
 
         if ($request->filled('search')) {
@@ -647,7 +785,7 @@ class AdminController extends Controller
             $query->where('aktivitas', $request->aktivitas);
         }
 
-        $logs = $query->orderByDesc('id_log')->paginate(15)->withQueryString();
+        $logs = $query->orderByDesc('id_log')->paginate(10)->withQueryString();
         $aktivitasList = LogAktivitas::select('aktivitas')->distinct()->orderBy('aktivitas')->pluck('aktivitas');
 
         return Inertia::render('Admin/LogAktivitas', [
@@ -660,8 +798,30 @@ class AdminController extends Controller
     // ==================== PENGATURAN SISTEM & MASTER KELAS ====================
     public function pengaturan(): Response
     {
+        if (! Schema::hasTable('pengaturan')) {
+            return Inertia::render('Admin/Pengaturan', [
+                'pengaturan' => [
+                    'nama_aplikasi' => 'Inventaris Lab RPL (Mode Recovery)',
+                    'subjudul_aplikasi' => 'Database Kosong',
+                    'nama_instansi' => 'Laboratorium RPL',
+                    'alamat_instansi' => '',
+                    'telp_instansi' => '',
+                    'nama_kepala_lab' => '',
+                    'nip_kepala_lab' => '',
+                    'tarif_denda_per_hari' => 2000,
+                    'tarif_denda_rusak_ringan' => 25000,
+                    'tarif_denda_rusak_berat' => 100000,
+                    'maks_pinjam_aktif' => 3,
+                    'default_durasi_hari' => 7,
+                ],
+                'kelasList' => [],
+            ]);
+        }
+
         $pengaturan = Pengaturan::current();
-        $kelasList = Kelas::orderBy('tingkat')->orderBy('nama_kelas')->get();
+        $kelasList = Schema::hasTable('kelas')
+            ? Kelas::orderBy('tingkat')->orderBy('nama_kelas')->get()
+            : collect();
 
         return Inertia::render('Admin/Pengaturan', [
             'pengaturan' => $pengaturan,

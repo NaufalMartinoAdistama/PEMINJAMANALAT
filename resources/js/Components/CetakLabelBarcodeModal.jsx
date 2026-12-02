@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePage } from '@inertiajs/react';
-import { Cpu, Printer, X } from 'lucide-react';
+import { Cpu, FileText, Loader2, Printer, X } from 'lucide-react';
 import Barcode from 'react-barcode';
 
 export default function CetakLabelBarcodeModal({ open, onClose, alatList = [], initialAlat = null }) {
     const { app_settings } = usePage().props;
+    const previewGridRef = useRef(null);
 
     const [selectedMap, setSelectedMap] = useState({});
     const [prefixId, setPrefixId] = useState('SMKPKPD1/2026/');
     const [autoNumbering, setAutoNumbering] = useState(true);
     const [showBarcode, setShowBarcode] = useState(true);
     const [panelColor, setPanelColor] = useState('#DC2626');
+    const [downloadingPdf, setDownloadingPdf] = useState(false);
 
     useEffect(() => {
         if (!open) return;
@@ -55,14 +57,86 @@ export default function CetakLabelBarcodeModal({ open, onClose, alatList = [], i
                 ? `${prefixId}${item.kode_alat}/${unitNo}`
                 : `${prefixId}${item.kode_alat}`;
 
+            const baseCode = item.barcode || item.kode_alat;
+            const scanCode = autoNumbering ? `${baseCode}-${unitNo}` : baseCode;
+
             labelsToPrint.push({
                 ...item,
                 copyIndex: i + 1,
                 uniqueId,
-                scanCode: item.barcode || item.kode_alat,
+                scanCode,
             });
         }
     });
+
+    const svgToPngDataUri = (svgEl) =>
+        new Promise((resolve) => {
+            if (!svgEl) return resolve(null);
+            const xml = new XMLSerializer().serializeToString(svgEl);
+            const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(svgBlob);
+            const img = new Image();
+            img.onload = () => {
+                const scale = 2;
+                const canvas = document.createElement('canvas');
+                canvas.width = (img.width || 160) * scale;
+                canvas.height = (img.height || 40) * scale;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                URL.revokeObjectURL(url);
+                resolve(canvas.toDataURL('image/png'));
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                resolve(null);
+            };
+            img.src = url;
+        });
+
+    const handleDownloadPdf = async () => {
+        if (labelsToPrint.length === 0 || downloadingPdf) return;
+        setDownloadingPdf(true);
+
+        try {
+            const svgs = previewGridRef.current
+                ? Array.from(previewGridRef.current.querySelectorAll('[data-barcode-wrap="1"] svg'))
+                : [];
+
+            const payloadLabels = await Promise.all(
+                labelsToPrint.map(async (item, idx) => ({
+                    nama_alat: item.nama_alat,
+                    uniqueId: item.uniqueId,
+                    scanCode: item.scanCode,
+                    barcode_img: showBarcode ? await svgToPngDataUri(svgs[idx]) : null,
+                }))
+            );
+
+            const response = await window.axios.post(
+                '/admin/alat/label-pdf',
+                {
+                    labels: payloadLabels,
+                    panel_color: panelColor,
+                    show_barcode: showBarcode,
+                },
+                { responseType: 'blob' }
+            );
+
+            const blobUrl = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = 'Label_Barcode_Aset.pdf';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(blobUrl);
+        } catch (err) {
+            alert('Gagal mengunduh PDF label barcode. Silakan coba lagi.');
+        } finally {
+            setDownloadingPdf(false);
+        }
+    };
 
     return (
         <div className="fixed inset-0 z-50 bg-[#0B2217]/60 backdrop-blur-xs flex items-center justify-center p-4 print:static print:bg-white print:p-0 print:block">
@@ -109,7 +183,76 @@ export default function CetakLabelBarcodeModal({ open, onClose, alatList = [], i
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {alatList.map((item) => {
                                 const checked = Boolean(selectedMap[item.id_alat]);
-                                return (
+                                const svgToPngDataUri = (svgEl) =>
+        new Promise((resolve) => {
+            if (!svgEl) return resolve(null);
+            const xml = new XMLSerializer().serializeToString(svgEl);
+            const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(svgBlob);
+            const img = new Image();
+            img.onload = () => {
+                const scale = 2;
+                const canvas = document.createElement('canvas');
+                canvas.width = (img.width || 160) * scale;
+                canvas.height = (img.height || 40) * scale;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                URL.revokeObjectURL(url);
+                resolve(canvas.toDataURL('image/png'));
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                resolve(null);
+            };
+            img.src = url;
+        });
+
+    const handleDownloadPdf = async () => {
+        if (labelsToPrint.length === 0 || downloadingPdf) return;
+        setDownloadingPdf(true);
+
+        try {
+            const svgs = previewGridRef.current
+                ? Array.from(previewGridRef.current.querySelectorAll('[data-barcode-wrap="1"] svg'))
+                : [];
+
+            const payloadLabels = await Promise.all(
+                labelsToPrint.map(async (item, idx) => ({
+                    nama_alat: item.nama_alat,
+                    uniqueId: item.uniqueId,
+                    scanCode: item.scanCode,
+                    barcode_img: showBarcode ? await svgToPngDataUri(svgs[idx]) : null,
+                }))
+            );
+
+            const response = await window.axios.post(
+                '/admin/alat/label-pdf',
+                {
+                    labels: payloadLabels,
+                    panel_color: panelColor,
+                    show_barcode: showBarcode,
+                },
+                { responseType: 'blob' }
+            );
+
+            const blobUrl = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = 'Label_Barcode_Aset.pdf';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(blobUrl);
+        } catch (err) {
+            alert('Gagal mengunduh PDF label barcode. Silakan coba lagi.');
+        } finally {
+            setDownloadingPdf(false);
+        }
+    };
+
+    return (
                                     <div
                                         key={item.id_alat}
                                         className={`flex items-center justify-between gap-2 p-2 rounded-xl border bg-white ${
@@ -211,19 +354,37 @@ export default function CetakLabelBarcodeModal({ open, onClose, alatList = [], i
                     <span className="text-xs font-medium text-[#6B7670]">
                         Live Preview Stiker Aset ({labelsToPrint.length} label • Grid A4 2 Kolom)
                     </span>
-                    <button
-                        type="button"
-                        disabled={labelsToPrint.length === 0}
-                        onClick={() => window.print()}
-                        className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#176B45] hover:bg-[#135336] disabled:opacity-50 text-white text-xs font-semibold shadow-2xs"
-                    >
-                        <Printer className="w-4 h-4" />
-                        <span>Print {labelsToPrint.length} Label Aset</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            disabled={labelsToPrint.length === 0 || downloadingPdf}
+                            onClick={handleDownloadPdf}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold shadow-2xs"
+                        >
+                            {downloadingPdf ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                                <FileText className="w-4 h-4" />
+                            )}
+                            <span>{downloadingPdf ? 'Membuat PDF...' : 'Download PDF'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            disabled={labelsToPrint.length === 0}
+                            onClick={() => window.print()}
+                            className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#176B45] hover:bg-[#135336] disabled:opacity-50 text-white text-xs font-semibold shadow-2xs"
+                        >
+                            <Printer className="w-4 h-4" />
+                            <span>Print {labelsToPrint.length} Label Aset</span>
+                        </button>
+                    </div>
                 </div>
 
                 {/* Grid 2 Kolom Stiker 3 Zona */}
-                <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-3 max-h-[45vh] overflow-y-auto print:max-h-none print:overflow-visible">
+                <div
+                    ref={previewGridRef}
+                    className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-3 max-h-[45vh] overflow-y-auto print:max-h-none print:overflow-visible"
+                >
                     {labelsToPrint.map((item, idx) => (
                         <div
                             key={`${item.id_alat}-${idx}`}
@@ -283,7 +444,7 @@ export default function CetakLabelBarcodeModal({ open, onClose, alatList = [], i
                                     </div>
 
                                     {showBarcode && (
-                                        <div className="shrink-0 flex items-center">
+                                        <div className="shrink-0 flex items-center" data-barcode-wrap="1">
                                             <Barcode
                                                 value={item.scanCode}
                                                 format="CODE128"

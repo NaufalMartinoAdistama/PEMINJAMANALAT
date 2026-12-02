@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Cpu, Lock, Phone, User, UserPlus } from 'lucide-react';
+import { Cpu, Eye, EyeOff, Lock, Phone, User, UserPlus } from 'lucide-react';
 import RfidTapBox from '../../Components/RfidTapBox';
 
 export default function Register({ kelasList = [] }) {
     const { app_settings } = usePage().props;
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirm, setShowConfirm] = useState(false);
     const { data, setData, post, processing, errors } = useForm({
         nama_lengkap: '',
         nis_nip: '',
@@ -168,12 +171,20 @@ export default function Register({ kelasList = [] }) {
                                 <div className="relative">
                                     <Lock className="w-4 h-4 text-[#7D8781] absolute left-3.5 top-1/2 -translate-y-1/2" />
                                     <input
-                                        type="password"
+                                        type={showPassword ? 'text' : 'password'}
                                         value={data.password}
                                         onChange={(e) => setData('password', e.target.value)}
                                         placeholder="Min. 6 karakter"
-                                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#DCE0DD] text-sm focus:outline-none focus:ring-2 focus:ring-[#176B45]"
+                                        className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#DCE0DD] text-sm focus:outline-none focus:ring-2 focus:ring-[#176B45]"
                                     />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#7D8781] hover:text-[#111814]"
+                                        tabIndex={-1}
+                                    >
+                                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
                                 </div>
                                 {errors.password && <p className="mt-1 text-xs text-rose-600">{errors.password}</p>}
                             </div>
@@ -185,12 +196,20 @@ export default function Register({ kelasList = [] }) {
                                 <div className="relative">
                                     <Lock className="w-4 h-4 text-[#7D8781] absolute left-3.5 top-1/2 -translate-y-1/2" />
                                     <input
-                                        type="password"
+                                        type={showConfirm ? 'text' : 'password'}
                                         value={data.password_confirmation}
                                         onChange={(e) => setData('password_confirmation', e.target.value)}
                                         placeholder="Ulangi password"
-                                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#DCE0DD] text-sm focus:outline-none focus:ring-2 focus:ring-[#176B45]"
+                                        className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#DCE0DD] text-sm focus:outline-none focus:ring-2 focus:ring-[#176B45]"
                                     />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowConfirm((v) => !v)}
+                                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#7D8781] hover:text-[#111814]"
+                                        tabIndex={-1}
+                                    >
+                                        {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
                                 </div>
                             </div>
                         </div>

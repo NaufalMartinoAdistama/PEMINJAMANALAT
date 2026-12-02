@@ -11,7 +11,7 @@ export default function Pengaturan({ pengaturan, kelasList }) {
     const [showApiKey, setShowApiKey] = useState(false);
     const [copiedCb, setCopiedCb] = useState(false);
 
-    const { data, setData, processing, errors } = useForm({
+    const { data, setData, post, processing, errors } = useForm({
         nama_aplikasi: pengaturan?.nama_aplikasi || 'SIM-LAB RPL',
         subjudul_aplikasi: pengaturan?.subjudul_aplikasi || '',
         nama_instansi: pengaturan?.nama_instansi || '',
@@ -49,7 +49,7 @@ export default function Pengaturan({ pengaturan, kelasList }) {
 
     const submitPengaturan = (e) => {
         e.preventDefault();
-        router.post('/admin/pengaturan', data, {
+        post('/admin/pengaturan', {
             forceFormData: true,
         });
     };

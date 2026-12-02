@@ -117,6 +117,18 @@ Serta tabel `kelas` dan `pengaturan` pada `database/sql/update_schema.sql`.
   - Untuk pengujian di **komputer lokal**, jalankan `ngrok http 8000` dan salin URL `https://<id>.ngrok-free.app/api/duitku/callback` ke dashboard Duitku, atau gunakan tombol **Simulasi Lunas** di tab Tagihan & Pembayaran Denda Petugas.
 - **Skrip SQL Update Denda & Duitku:** Tersedia di `database/sql/update_denda_duitku.sql`.
 
+### 7. Modul Backup & Restore Database (Admin)
+- **Backup Database (`/admin/backup-restore`):**
+  - Klik tombol **Download Backup (.sql)** untuk mengekspor seluruh tabel, data, Stored Procedure, Function, Trigger, dan View (`mysqldump --routines --triggers --single-transaction`) ke file `backup-db_peminjaman_alat-YYYY-MM-DD_HH-ii-ss.sql`.
+- **Restore Database:**
+  - Pilih file `.sql` (maks. 50 MB), klik **Restore Data**, lalu konfirmasi pada modal dialog untuk memulihkan database melalui `mysql` CLI.
+  - Seluruh aktivitas tercatat di `log_aktivitas` (`BACKUP DATABASE` & `RESTORE DATABASE`).
+- **Setting Environment Variables (`Path`) MySQL XAMPP di Windows:**
+  1. Buka **Start Menu** → cari **Edit the system environment variables** → klik **Environment Variables...**.
+  2. Pada bagian **System variables**, pilih **Path** → klik **Edit...** → **New**.
+  3. Tambahkan lokasi folder `bin` MySQL XAMPP Anda (misal: `C:\xampp\mysql\bin` atau `C:\xampp4\mysql\bin`).
+  4. Klik **OK** untuk menyimpan, lalu restart terminal / `php artisan serve`.
+
 ---
 
 ## Panduan Instalasi & Menjalankan Proyek

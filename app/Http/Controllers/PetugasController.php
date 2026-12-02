@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Kategori;
 use App\Models\LogAktivitas;
+use App\Models\PembayaranDenda;
 use App\Models\Peminjaman;
 use App\Models\Pengaturan;
 use App\Models\Pengembalian;
 use App\Models\User;
+use App\Services\DuitkuService;
 use App\Support\DbErrorHelper;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class PetugasController extends Controller
 {
@@ -82,16 +85,26 @@ class PetugasController extends Controller
         ])
             ->where('status', 'menunggu')
             ->orderBy('tgl_pengajuan')
-            ->get();
+            ->paginate(10)
+            ->withQueryString();
 
         $peminjamList = User::where('role', 'peminjam')
             ->where('status', 'aktif')
             ->orderBy('nama_lengkap')
             ->get(['id_user', 'nama_lengkap', 'username', 'rfid_uid']);
 
+        $lastPeminjaman = session('last_peminjaman_id')
+            ? Peminjaman::with([
+                'user:id_user,nama_lengkap,nis_nip,kelas,username,no_telp,alamat',
+                'alat.kategori',
+                'petugas:id_user,nama_lengkap',
+            ])->find(session('last_peminjaman_id'))
+            : null;
+
         return Inertia::render('Petugas/Validasi', [
             'pengajuan' => $pengajuan,
             'peminjamList' => $peminjamList,
+            'lastPeminjaman' => $lastPeminjaman,
         ]);
     }
 
@@ -105,7 +118,9 @@ class PetugasController extends Controller
                 return back()->with('error', $pesan);
             }
 
-            return back()->with('success', $pesan);
+            return back()
+                ->with('success', $pesan)
+                ->with('last_peminjaman_id', $id);
         } catch (QueryException $e) {
             return back()->with('error', DbErrorHelper::extractMessage($e));
         }
@@ -232,11 +247,35 @@ class PetugasController extends Controller
         }
     }
 
-    public function pengembalian(Request $request): Response
+    public function pengembalian(Request $request): Response|RedirectResponse
     {
+        if ($request->query('payment') === 'return' || $request->filled('merchantOrderId')) {
+            $msg = (new DuitkuService())->syncFromReturn($request);
+            $lastId = null;
+
+            if ($request->filled('merchantOrderId')) {
+                $pembayaran = PembayaranDenda::where('merchant_order_id', $request->input('merchantOrderId'))
+                    ->with('pengembalian')
+                    ->first();
+                $lastId = $pembayaran?->pengembalian?->id_peminjaman;
+            }
+
+            $redirect = redirect()->route('petugas.pengembalian')->with(
+                'success',
+                $msg ?: 'Anda telah kembali dari halaman pembayaran Duitku.'
+            );
+
+            if ($lastId) {
+                $redirect->with('last_pengembalian_id', $lastId);
+            }
+
+            return $redirect;
+        }
+
         $query = Peminjaman::with([
-            'user:id_user,nama_lengkap,username,rfid_uid,no_telp',
+            'user:id_user,nama_lengkap,nis_nip,kelas,username,rfid_uid,no_telp,alamat',
             'alat.kategori',
+            'petugas:id_user,nama_lengkap',
         ])->where('status', 'disetujui');
 
         if ($request->filled('search')) {
@@ -251,7 +290,7 @@ class PetugasController extends Controller
             });
         }
 
-        $peminjamanAktif = $query->orderBy('tgl_kembali_rencana')->get();
+        $peminjamanAktif = $query->orderBy('tgl_kembali_rencana')->paginate(10)->withQueryString();
 
         $peminjamList = User::where('role', 'peminjam')
             ->where('status', 'aktif')
@@ -351,12 +390,13 @@ class PetugasController extends Controller
         return back()->with('success', "Kartu RFID berhasil ditautkan ke {$user->nama_lengkap} (@{$user->username}).");
     }
 
-    public function prosesPengembalian(Request $request, int $id): RedirectResponse
+    public function prosesPengembalian(Request $request, int $id): HttpResponse|RedirectResponse
     {
         $validated = $request->validate([
             'tgl_kembali' => ['required', 'date'],
             'kondisi_kembali' => ['required', Rule::in(['baik', 'rusak ringan', 'rusak berat'])],
             'denda_kerusakan_override' => ['nullable', 'numeric', 'min:0'],
+            'metode_pembayaran' => ['nullable', 'string', Rule::in(['TUNAI', 'TRANSFER', 'SP', 'BC', 'M2', 'I1', 'BR', 'BELUM_BAYAR'])],
         ]);
 
         try {
@@ -388,19 +428,69 @@ class PetugasController extends Controller
             }
 
             $totalDenda = $dendaTerlambat + $dendaKerusakan;
-            $statusPembayaran = $totalDenda > 0 ? 'belum_bayar' : 'tidak_ada_denda';
+            $metodeDipilih = $validated['metode_pembayaran'] ?? 'BELUM_BAYAR';
+            $dendaFmt = number_format($totalDenda, 0, ',', '.');
+
+            if ($totalDenda <= 0) {
+                $pengembalian->update([
+                    'denda_keterlambat' => 0,
+                    'denda_kerusakan' => 0,
+                    'denda' => 0,
+                    'status_pembayaran' => 'tidak_ada_denda',
+                    'metode_pembayaran' => null,
+                ]);
+
+                return back()
+                    ->with('success', 'Pengembalian berhasil diproses. Tidak ada denda.')
+                    ->with('last_pengembalian_id', $id);
+            }
+
+            if (in_array($metodeDipilih, ['TUNAI', 'TRANSFER'], true)) {
+                $pengembalian->update([
+                    'denda_keterlambat' => $dendaTerlambat,
+                    'denda_kerusakan' => $dendaKerusakan,
+                    'denda' => $totalDenda,
+                    'status_pembayaran' => 'lunas',
+                    'metode_pembayaran' => $metodeDipilih,
+                    'tgl_bayar' => now(),
+                ]);
+
+                LogAktivitas::create([
+                    'id_user' => Auth::id(),
+                    'aktivitas' => 'PEMBAYARAN DENDA ' . $metodeDipilih,
+                    'keterangan' => "Petugas memproses pengembalian & menerima pembayaran denda ({$metodeDipilih}) #KMB-{$pengembalian->id_pengembalian} sebesar Rp{$dendaFmt}.",
+                ]);
+
+                return back()
+                    ->with('success', "Pengembalian berhasil & Pembayaran Denda ({$metodeDipilih}) sebesar Rp{$dendaFmt} tercatat LUNAS.")
+                    ->with('last_pengembalian_id', $id);
+            }
 
             $pengembalian->update([
                 'denda_keterlambat' => $dendaTerlambat,
                 'denda_kerusakan' => $dendaKerusakan,
                 'denda' => $totalDenda,
-                'status_pembayaran' => $statusPembayaran,
+                'status_pembayaran' => 'belum_bayar',
             ]);
 
-            $dendaFmt = number_format($totalDenda, 0, ',', '.');
+            if (in_array($metodeDipilih, ['SP', 'BC', 'M2', 'I1', 'BR'], true)) {
+                try {
+                    $pembayaran = (new DuitkuService())->createInvoice(
+                        $pengembalian,
+                        $metodeDipilih,
+                        url('/petugas/pengembalian?payment=return')
+                    );
+
+                    return Inertia::location($pembayaran->payment_url);
+                } catch (\Throwable $e) {
+                    return back()
+                        ->with('error', 'Pengembalian tersimpan, namun gagal membuat invoice Duitku: ' . $e->getMessage())
+                        ->with('last_pengembalian_id', $id);
+                }
+            }
 
             return back()
-                ->with('success', "Pengembalian berhasil diproses. Terlambat: {$hari} hari, Total Denda: Rp{$dendaFmt}.")
+                ->with('success', "Pengembalian berhasil diproses. Terlambat: {$hari} hari, Total Denda: Rp{$dendaFmt} (Belum Lunas).")
                 ->with('last_pengembalian_id', $id);
         } catch (QueryException $e) {
             return back()->with('error', DbErrorHelper::extractMessage($e));
@@ -453,7 +543,7 @@ class PetugasController extends Controller
             $query->where('v_inventaris_alat.kondisi', $request->kondisi);
         }
 
-        $alatPaginated = $query->orderBy('v_inventaris_alat.nama_alat')->paginate(12)->withQueryString();
+        $alatPaginated = $query->orderBy('v_inventaris_alat.nama_alat')->paginate(10)->withQueryString();
         $alatPaginated->getCollection()->transform(function ($row) {
             $row->gambar_url = $row->gambar ? asset('storage/' . ltrim($row->gambar, '/')) : null;
             return $row;
@@ -463,6 +553,39 @@ class PetugasController extends Controller
             'alat' => $alatPaginated,
             'kategoriList' => Kategori::orderBy('nama_kategori')->get(),
             'filters' => $request->only(['search', 'kategori', 'kondisi']),
+        ]);
+    }
+
+    public function riwayat(Request $request): Response
+    {
+        $query = Peminjaman::with([
+            'user:id_user,nama_lengkap,nis_nip,kelas,username,no_telp,alamat',
+            'alat.kategori',
+            'petugas:id_user,nama_lengkap',
+            'pengembalian.petugas:id_user,nama_lengkap',
+        ]);
+
+        if ($request->filled('search')) {
+            $s = trim((string) $request->search);
+            $query->where(function ($q) use ($s) {
+                $q->whereHas('user', fn ($u) => $u->where('nama_lengkap', 'like', "%{$s}%")
+                    ->orWhere('username', 'like', "%{$s}%")
+                    ->orWhere('nis_nip', 'like', "%{$s}%"))
+                    ->orWhereHas('alat', fn ($a) => $a->where('nama_alat', 'like', "%{$s}%")
+                        ->orWhere('kode_alat', 'like', "%{$s}%")
+                        ->orWhere('barcode', 'like', "%{$s}%"));
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        $riwayat = $query->orderByDesc('id_peminjaman')->paginate(10)->withQueryString();
+
+        return Inertia::render('Petugas/Riwayat', [
+            'riwayat' => $riwayat,
+            'filters' => $request->only(['search', 'status']),
         ]);
     }
 }

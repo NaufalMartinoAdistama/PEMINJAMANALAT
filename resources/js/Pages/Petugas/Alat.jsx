@@ -6,20 +6,26 @@ import BarcodeBadge from '../../Components/BarcodeBadge';
 import BarcodeScannerInput from '../../Components/BarcodeScannerInput';
 import Pagination from '../../Components/Pagination';
 import StatusBadge from '../../Components/StatusBadge';
+import { parseBarcodeUnit } from '../../utils/barcodeUnit';
 
 export default function Alat({ alat, kategoriList, filters }) {
     const [search, setSearch] = useState(filters?.search || '');
     const [kategori, setKategori] = useState(filters?.kategori || '');
     const [kondisi, setKondisi] = useState(filters?.kondisi || '');
+    const [scannedUnit, setScannedUnit] = useState(null);
 
     const applyFilters = (e) => {
         e?.preventDefault();
-        router.get('/petugas/alat', { search, kategori, kondisi }, { preserveState: true, replace: true });
+        const { baseCode, unitNo, raw } = parseBarcodeUnit(search);
+        setScannedUnit(unitNo ? { unitNo, raw } : null);
+        router.get('/petugas/alat', { search: baseCode, kategori, kondisi }, { preserveState: true, replace: true });
     };
 
     const handleScanCheck = (code) => {
-        setSearch(code);
-        router.get('/petugas/alat', { search: code, kategori, kondisi }, { preserveState: true, replace: true });
+        const { baseCode, unitNo, raw } = parseBarcodeUnit(code);
+        setScannedUnit(unitNo ? { unitNo, raw } : null);
+        setSearch(baseCode);
+        router.get('/petugas/alat', { search: baseCode, kategori, kondisi }, { preserveState: true, replace: true });
     };
 
     return (
@@ -38,6 +44,12 @@ export default function Alat({ alat, kategoriList, filters }) {
                         scanButtonLabel="Scan Cek Stok"
                         placeholder="Scan barcode alat untuk mengecek stok dan kondisi..."
                     />
+                    {scannedUnit && (
+                        <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E8F3EC] border border-[#BBE0CA] text-xs text-[#135336]">
+                            <span className="font-bold">Unit Terdeteksi: Unit #{scannedUnit.unitNo}</span>
+                            <span className="font-mono text-[11px]">({scannedUnit.raw})</span>
+                        </div>
+                    )}
                 </div>
 
                 <form onSubmit={applyFilters} className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">

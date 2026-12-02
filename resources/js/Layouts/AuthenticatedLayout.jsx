@@ -1,14 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
     ArrowLeftRight,
     Bell,
+    Calendar,
     CheckCircle2,
     ClipboardCheck,
+    Clock,
     Cpu,
     FileSpreadsheet,
     FolderKanban,
+    HardDrive,
     History,
     LayoutDashboard,
     LogOut,
@@ -26,6 +29,43 @@ import {
 } from 'lucide-react';
 import StatusBadge from '../Components/StatusBadge';
 
+function RealTimeClock() {
+    const [now, setNow] = useState(() => new Date());
+
+    useEffect(() => {
+        const timer = setInterval(() => setNow(new Date()), 1000);
+        return () => clearInterval(timer);
+    }, []);
+
+    const formattedDate = now.toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+
+    const formattedTime = now.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+    });
+
+    return (
+        <div className="flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-white border border-[#E6EAE7] text-[11px] sm:text-xs shrink-0">
+            <span className="hidden md:inline-flex items-center gap-1.5 text-[#4E5A53] font-medium">
+                <Calendar className="w-3.5 h-3.5 text-[#176B45]" />
+                <span>{formattedDate}</span>
+            </span>
+            <span className="hidden md:block h-3.5 w-px bg-[#DCE0DD]" />
+            <span className="inline-flex items-center gap-1 sm:gap-1.5 font-mono font-bold text-[#135336] tabular-nums min-w-[64px] sm:min-w-[78px]">
+                <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#176B45] shrink-0" />
+                <span>{formattedTime}</span>
+            </span>
+        </div>
+    );
+}
+
 export default function AuthenticatedLayout({ title, children }) {
     const { auth, flash, app_settings } = usePage().props;
     const user = auth?.user;
@@ -42,12 +82,14 @@ export default function AuthenticatedLayout({ title, children }) {
             { label: 'Laporan (PDF/XLS)', href: '/admin/laporan', icon: FileSpreadsheet },
             { label: 'Log Aktivitas', href: '/admin/log-aktivitas', icon: Activity },
             { label: 'Pengaturan', href: '/admin/pengaturan', icon: Settings },
+            { label: 'Backup & Restore', href: '/admin/backup-restore', icon: HardDrive },
         ],
         petugas: [
             { label: 'Dashboard', href: '/petugas/dashboard', icon: LayoutDashboard },
             { label: 'Peminjaman Manual', href: '/petugas/peminjaman-baru', icon: PlusCircle },
             { label: 'Validasi Peminjaman', href: '/petugas/validasi', icon: ClipboardCheck },
             { label: 'Proses Pengembalian', href: '/petugas/pengembalian', icon: RotateCcw },
+            { label: 'Riwayat & Bukti', href: '/petugas/riwayat', icon: History },
             { label: 'Daftar & Stok Alat', href: '/petugas/alat', icon: Package },
             { label: 'Laporan (PDF/XLS)', href: '/petugas/laporan', icon: FileSpreadsheet },
         ],
@@ -66,7 +108,7 @@ export default function AuthenticatedLayout({ title, children }) {
 
     const isActive = (href) => currentPath === href || currentPath.startsWith(`${href}?`);
 
-    const SidebarContent = () => (
+    const renderSidebarContent = () => (
         <div className="flex flex-col h-full bg-gradient-to-b from-[#0F3D27] via-[#135336] to-[#176B45] text-white select-none">
             {/* Brand Header */}
             <div className="px-5 pt-6 pb-5 flex items-center gap-3 border-b border-white/10">
@@ -158,7 +200,7 @@ export default function AuthenticatedLayout({ title, children }) {
             {/* Desktop Sidebar */}
             <aside className="hidden lg:block w-64 shrink-0 print:hidden">
                 <div className="fixed inset-y-0 left-0 w-64 z-30">
-                    <SidebarContent />
+                    {renderSidebarContent()}
                 </div>
             </aside>
 
@@ -169,22 +211,22 @@ export default function AuthenticatedLayout({ title, children }) {
                         className="fixed inset-0 bg-[#0B2217]/55 backdrop-blur-xs"
                         onClick={() => setSidebarOpen(false)}
                     />
-                    <div className="relative w-64 max-w-xs h-full z-10 shadow-2xl">
+                    <div className="relative w-64 max-w-[82vw] h-full z-10 shadow-2xl">
                         <button
                             type="button"
                             onClick={() => setSidebarOpen(false)}
-                            className="absolute top-4 right-3 p-1.5 rounded-lg text-[#6B7670] hover:text-[#111814] z-20"
+                            className="absolute top-4 right-3 p-1.5 rounded-lg bg-white/10 text-white/85 hover:text-white hover:bg-white/20 z-20"
                         >
                             <X className="w-5 h-5" />
                         </button>
-                        <SidebarContent />
+                        {renderSidebarContent()}
                     </div>
                 </div>
             )}
 
             {/* Main Content Area */}
-            <div className="flex-1 flex flex-col min-w-0">
-                <header className="sticky top-0 z-20 bg-[#F7F8F7]/95 backdrop-blur-xs border-b border-[#E6EAE7] h-16 px-4 sm:px-7 flex items-center justify-between gap-4 print:hidden">
+            <div className="flex-1 flex flex-col min-w-0 pt-16 overflow-x-hidden print:pt-0">
+                <header className="fixed top-0 left-0 right-0 lg:left-64 z-20 bg-[#F7F8F7] border-b border-[#E6EAE7] h-16 px-3 sm:px-6 lg:px-7 flex items-center justify-between gap-2 sm:gap-4 print:hidden">
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                         <button
                             type="button"
@@ -205,6 +247,7 @@ export default function AuthenticatedLayout({ title, children }) {
                     </div>
 
                     <div className="flex items-center gap-2.5">
+                        <RealTimeClock />
                         <StatusBadge value={user?.role} />
                         <span className="hidden sm:inline-flex p-2 rounded-full bg-white border border-[#E6EAE7] text-[#4E5A53]">
                             <Mail className="w-4 h-4" />
@@ -234,7 +277,7 @@ export default function AuthenticatedLayout({ title, children }) {
                     </div>
                 </header>
 
-                <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+                <main className="flex-1 p-3 sm:p-5 lg:p-6 max-w-7xl w-full mx-auto">
                     {flash?.success && (
                         <div className="mb-5 flex items-start gap-3 p-4 rounded-2xl bg-[#E8F5EE] border border-[#BBE0CA] text-[#135336] text-sm">
                             <CheckCircle2 className="w-5 h-5 text-[#176B45] shrink-0 mt-0.5" />
